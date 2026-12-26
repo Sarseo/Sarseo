@@ -111,6 +111,9 @@ const suras = [...new Set(segs.filter(s => s.kind === 'ayah').map(s => s.s))];
 const ayRange = s => { const a = segs.filter(x => x.kind === 'ayah' && x.s === s).map(x => x.a); return [Math.min(...a), Math.max(...a)]; };
 
 // ---------- الإطارات ----------
+// شعار اختياري: --logo ملف.png --logo-pos tr (أعلى يمين) | br (أسفل يمين)
+const LOGO = args.logo ? path.resolve(args.logo) : '';
+const LOGO_POS = args['logo-pos'] === 'br' ? 'br' : 'tr';
 const fontUrl = f => 'file://' + path.join(FONTS, f);
 const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>
 @font-face{font-family:Amiri;src:url(${fontUrl('f0.woff2')})}
@@ -125,6 +128,9 @@ header{position:absolute;top:70px;right:110px;left:110px;display:flex;justify-co
 header b{color:#0B6E5F;font-weight:700}
 .brand{display:flex;align-items:center;gap:14px;color:#0B6E5F;font-weight:700;font-size:36px}
 .brand i{width:46px;height:46px;border-radius:13px;background:#0B6E5F;display:grid;place-items:center;color:#fffbf1;font-style:normal;font-size:30px}
+.logo{position:absolute;height:104px;width:auto}
+.logo.tr{top:52px;right:84px}.logo.br{bottom:52px;right:84px}
+body.tr header{right:270px}body.br footer{right:270px}
 main{position:absolute;top:170px;bottom:120px;right:150px;left:150px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
 .ay{font-family:Hafs;font-size:86px;line-height:1.9;color:#1d1a12}
 .ay .n{color:#0B6E5F}
@@ -133,8 +139,9 @@ main{position:absolute;top:170px;bottom:120px;right:150px;left:150px;display:fle
 .tx{font-size:var(--fs,50px);line-height:1.95;text-align:justify;text-align-last:center;max-width:1560px}
 .tx q{quotes:none;color:#0B6E5F;font-weight:700}
 footer{position:absolute;bottom:62px;right:110px;left:110px;display:flex;justify-content:space-between;font-size:28px;color:#9a8a66}
-</style></head><body><div class="frame"></div>
-<header><div id="h1"></div><div class="brand"><i>د</i>درجات</div></header>
+</style></head><body class="${LOGO ? LOGO_POS : ''}"><div class="frame"></div>
+${LOGO ? `<img class="logo ${LOGO_POS}" src="file://${LOGO}">` : ''}
+<header><div id="h1"></div>${LOGO ? '' : '<div class="brand"><i>د</i>درجات</div>'}</header>
 <main id="m"></main>
 <footer><span id="f1"></span><span>darajaat.de</span></footer></body></html>`;
 const tpl = path.join(OUT, 'frame.html'); fs.writeFileSync(tpl, html);
@@ -165,6 +172,7 @@ for (let i = 0; i < segs.length; i++) {
   shots.push(f);
 }
 await browser.close();
+if (process.env.FRAMES_ONLY) process.exit(0);
 
 // ---------- الفيديو ----------
 // صور ثابتة: 10 إطارات/ث تكفي لشريط التقدّم، والترميز أسرع ~2.4×
