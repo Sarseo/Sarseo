@@ -1,0 +1,5 @@
+# مفاتيح Google وإذن القناة: لا تُرفع إلى GitHub أبدًا
+client_secret*.json
+youtube-token.json
+fonts/
+node_modules/

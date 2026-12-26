@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+// يرفع فيديوهات تفسير السعدي (من batch.mjs) إلى قناتك في YouTube:
+// الفيديو بعنوانه ووصفه وفصوله، والترجمة العربية، وقائمة تشغيل لكل جزء، مع جدولة النشر.
+// لا يحتاج مكتبات: Node 22 وحده.  خطوات الإعداد في SETUP-YOUTUBE.md
+//
+//   node upload.mjs auth --client client_secret.json            ← مرة واحدة: إذن القناة
+//   node upload.mjs run  --videos /path/videos [خيارات]          ← الرفع (يُكمل من حيث توقف)
+//
+// خيارات run:
+//   --privacy public|unlisted|private   (افتراضي public)
+//   --start 2027-01-05T14:00+01:00 --every 24   جدولة: أول فيديو في هذا الوقت ثم كل 24 ساعة
+//                                             (الفيديو يبقى خاصًّا حتى موعده ثم يُنشر وحده)
+//   --max 20              أقصى عدد يُرفع في هذا التشغيل
+//   --no-captions         بلا ترجمة (الترجمة 400 وحدة من 10,000 يوميًّا؛ بدونها يُرفع أكثر)
+//   --no-playlists        بلا قوائم تشغيل
+//   --dry                 يعرض ما سيُرفع ولا يرفع شيئًا
+
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import readline from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const [cmd, ...rest] = process.argv.slice(2);
+const args = {}; for (let i = 0; i < rest.length; i++) if (rest[i].startsWith('--')) {
+  const k = rest[i].slice(2), v = rest[i + 1]; if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++; } }
+const TOKEN = path.resolve(args.token || path.join(HERE, 'youtube-token.json'));
+const SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';   // رفع، وترجمة، وقوائم تشغيل
+const REDIRECT = 'http://127.0.0.1:8085';
+const die = m => { console.error(m); process.exit(1); };
+
+// ---------------------------------------------------------------- الإذن
+async function auth() {
+  const file = args.client || die('missing --client client_secret.json');
+  const c = JSON.parse(fs.readFileSync(file, 'utf8')); const cl = c.installed || c.web || die('client file: no "installed" client (choose Desktop app)');
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: cl.client_id, redirect_uri: REDIRECT,
+    response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent' });
+  console.log('\n1) افتح هذا الرابط في متصفحك، وسجّل الدخول بحساب القناة، ووافق:\n\n' + url + '\n');
+  console.log('2) بعد الموافقة ينتقل المتصفح إلى صفحة 127.0.0.1 قد لا تفتح. هذا طبيعي.');
+  console.log('   انسخ عنوانها كاملًا من شريط العنوان والصقه هنا:\n');
+  const code = await new Promise(res => {
+    const srv = http.createServer((req, r) => { const u = new URL(req.url, REDIRECT); const k = u.searchParams.get('code');
+      if (k) { r.end('تم. ارجع إلى الطرفية.'); srv.close(); res(k); } else r.end(); });
+    srv.on('error', () => {}); srv.listen(8085, '127.0.0.1');
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.question('> ').then(line => { rl.close(); srv.close(); const s = line.trim();
+      res(s.includes('code=') ? new URL(s.startsWith('http') ? s : REDIRECT + '/?' + s.split('?').pop()).searchParams.get('code') : s); });
+  });
+  const t = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({
+    code, client_id: cl.client_id, client_secret: cl.client_secret, redirect_uri: REDIRECT, grant_type: 'authorization_code' }) })).json();
+  if (!t.refresh_token) die('لم يُعطِ Google رمز التحديث: ' + JSON.stringify(t));
+  fs.writeFileSync(TOKEN, JSON.stringify({ client_id: cl.client_id, client_secret: cl.client_secret, refresh_token: t.refresh_token }, null, 1), { mode: 0o600 });
+  const ch = await api('GET', 'channels?part=snippet&mine=true');
+  console.log('\n✓ تم الإذن لقناة: ' + (ch.items?.[0]?.snippet?.title || '?') + '\n  حُفظ في ' + TOKEN);
+}
+
+// ---------------------------------------------------------------- الاتصال بـ API
+let access = null, accessExp = 0;
+async function token() {
+  if (access && Date.now() < accessExp - 60e3) return access;
+  const s = JSON.parse(fs.readFileSync(TOKEN, 'utf8'));
+  const t = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({
+    client_id: s.client_id, client_secret: s.client_secret, refresh_token: s.refresh_token, grant_type: 'refresh_token' }) })).json();
+  if (!t.access_token) die('تعذّر تجديد الإذن (شغّل auth من جديد): ' + JSON.stringify(t));
+  access = t.access_token; accessExp = Date.now() + t.expires_in * 1000; return access;
+}
+class ApiError extends Error { constructor(s, b) { super(`HTTP ${s}: ${b}`); this.status = s; this.body = b;
+  this.quota = /quotaExceeded|uploadLimitExceeded|dailyLimitExceeded|rateLimitExceeded/.test(b); } }
+async function api(method, p, body, base = 'https://www.googleapis.com/youtube/v3/') {
+  for (let a = 0; ; a++) {
+    const r = await fetch(base + p, { method, headers: { Authorization: 'Bearer ' + await token(),
+      ...(body && !(body instanceof Buffer) ? { 'Content-Type': 'application/json; charset=UTF-8' } : {}) },
+      body: body instanceof Buffer ? body : body ? JSON.stringify(body) : undefined });
+    const txt = await r.text();
+    if (r.ok) return txt ? JSON.parse(txt) : {};
+    if (r.status >= 500 && a < 4) { await new Promise(s => setTimeout(s, 2 ** a * 2000)); continue; }
+    throw new ApiError(r.status, txt);
+  }
+}
+
+// رفع قابل للاستئناف: إن انقطع الاتصال يسأل الخادم أين وصل ويكمل
+async function uploadVideo(file, meta) {
+  const size = fs.statSync(file).size;
+  const start = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Length': String(size), 'X-Upload-Content-Type': 'video/mp4' }, body: JSON.stringify(meta) });
+  if (!start.ok) throw new ApiError(start.status, await start.text());
+  const loc = start.headers.get('location');
+  let from = 0;
+  for (let a = 0; a < 8; a++) {
+    try {
+      const r = await fetch(loc, { method: 'PUT', duplex: 'half', headers: { Authorization: 'Bearer ' + await token(),
+        'Content-Length': String(size - from), ...(from ? { 'Content-Range': `bytes ${from}-${size - 1}/${size}` } : {}) },
+        body: fs.createReadStream(file, { start: from }) });
+      if (r.ok) return JSON.parse(await r.text());
+      if (r.status < 500 && r.status !== 308) throw new ApiError(r.status, await r.text());
+    } catch (e) { if (e instanceof ApiError) throw e; }
+    await new Promise(s => setTimeout(s, 2 ** a * 2000));
+    const q = await fetch(loc, { method: 'PUT', headers: { Authorization: 'Bearer ' + await token(), 'Content-Range': `bytes */${size}` } });
+    if (q.ok) return JSON.parse(await q.text());
+    const rg = q.headers.get('range'); from = rg ? +rg.split('-')[1] + 1 : 0;
+    process.stdout.write(`  … استئناف من ${Math.round(from / size * 100)}%\n`);
+  }
+  throw new Error('upload failed after retries');
+}
+
+async function uploadCaption(videoId, srt) {
+  const b = 'yt' + Date.now(), meta = JSON.stringify({ snippet: { videoId, language: 'ar', name: 'العربية', isDraft: false } });
+  const body = Buffer.concat([Buffer.from(`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: application/octet-stream\r\n\r\n`),
+    fs.readFileSync(srt), Buffer.from(`\r\n--${b}--`)]);
+  for (let a = 0; ; a++) {
+    const r = await fetch('https://www.googleapis.com/upload/youtube/v3/captions?uploadType=multipart&part=snippet', { method: 'POST',
+      headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': `multipart/related; boundary=${b}` }, body });
+    if (r.ok) return JSON.parse(await r.text());
+    const t = await r.text(); if (r.status >= 500 && a < 3) { await new Promise(s => setTimeout(s, 4000)); continue; }
+    throw new ApiError(r.status, t);
+  }
+}
+
+// ---------------------------------------------------------------- الأجزاء وقوائم التشغيل
+const JUZ_START = [1, 22, 42, 62, 82, 102, 121, 142, 162, 182, 201, 222, 242, 262, 282, 302, 322, 342, 362, 382, 402, 422, 442, 462, 482, 502, 522, 542, 562, 582];
+const juzOf = p => JUZ_START.filter(s => s <= p).length;
+const JUZ_AR = ['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر','الرابع عشر','الخامس عشر','السادس عشر','السابع عشر','الثامن عشر','التاسع عشر','العشرون','الحادي والعشرون','الثاني والعشرون','الثالث والعشرون','الرابع والعشرون','الخامس والعشرون','السادس والعشرون','السابع والعشرون','الثامن والعشرون','التاسع والعشرون','الثلاثون'];
+
+async function run() {
+  const DIR = path.resolve(args.videos || die('missing --videos'));
+  const STATE = path.join(DIR, 'uploaded.json');
+  const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { videos: {}, playlists: {} };
+  const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
+  const privacy = args.privacy || 'public', max = +(args.max || 1e9), every = +(args.every || 24) * 3600e3;
+  const start = args.start ? new Date(args.start) : null; if (start && isNaN(start)) die('bad --start');
+
+  const order = f => { const m = f.match(/p(\d+)([a-z]?)/); return +m[1] * 10 + (m[2] ? m[2].charCodeAt(0) - 96 : 0); };
+  const files = fs.readdirSync(DIR).filter(f => /^saadi-p\d+[a-z]?\.mp4$/.test(f)).sort((a, b) => order(a) - order(b));
+  // موعد كل فيديو ثابت بترتيبه في السلسلة كلها، فلا يتغير إن رُفع على أيام
+  const slot = new Map(files.map((f, i) => [f, i]));
+  const todo = files.filter(f => { const s = state.videos[f]; return !s || (!args['no-captions'] && !s.caption) || (!args['no-playlists'] && !s.playlist); });
+  console.log(`فيديوهات: ${files.length} · مرفوعة كاملة: ${files.length - todo.length} · المتبقي: ${todo.length}`);
+
+  let done = 0;
+  for (const f of todo) {
+    if (done >= max) break;
+    const base = path.join(DIR, f.replace(/\.mp4$/, '')), info = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
+    const desc = fs.readFileSync(base + '.txt', 'utf8'), juz = juzOf(info.page);
+    const at = start ? new Date(start.getTime() + slot.get(f) * every) : null;
+    const s = state.videos[f] || (state.videos[f] = {});
+    console.log(`\n${f}  ${info.title}${at ? '  ← ينشر ' + at.toISOString() : ''}`);
+    if (args.dry) { done++; continue; }
+    try {
+      if (!s.id) {
+        const status = at && at > new Date() ? { privacyStatus: 'private', publishAt: at.toISOString() } : { privacyStatus: privacy };
+        const v = await uploadVideo(path.join(DIR, f), {
+          snippet: { title: info.title.slice(0, 100), description: desc.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
+            tags: ['تفسير السعدي', 'تفسير القرآن', 'السعدي', 'تيسير الكريم الرحمن', 'درجات', 'الجزء ' + JUZ_AR[juz - 1]] },
+          status: { ...status, selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } });
+        s.id = v.id; save(); console.log('  ✓ رُفع: https://youtu.be/' + v.id);
+      }
+      if (!args['no-captions'] && !s.caption && fs.existsSync(base + '.ar.srt')) {
+        await uploadCaption(s.id, base + '.ar.srt'); s.caption = true; save(); console.log('  ✓ الترجمة');
+      }
+      if (!args['no-playlists'] && !s.playlist) {
+        if (!state.playlists[juz]) {
+          const pl = await api('POST', 'playlists?part=snippet,status', { snippet: { title: 'تفسير السعدي — الجزء ' + JUZ_AR[juz - 1],
+            description: 'شرح تفسير السعدي (تيسير الكريم الرحمن) للجزء ' + JUZ_AR[juz - 1] + '، صفحةً صفحة، مع عرض الآيات ونص التفسير.\nhttps://app.darajaat.de/',
+            defaultLanguage: 'ar' }, status: { privacyStatus: 'public' } });
+          state.playlists[juz] = pl.id; save(); console.log('  ✓ قائمة تشغيل الجزء ' + JUZ_AR[juz - 1]);
+        }
+        await api('POST', 'playlistItems?part=snippet', { snippet: { playlistId: state.playlists[juz], resourceId: { kind: 'youtube#video', videoId: s.id } } });
+        s.playlist = true; save(); console.log('  ✓ أُضيف إلى القائمة');
+      }
+      done++;
+    } catch (e) {
+      if (e.quota) { console.log('\n■ انتهت حصة اليوم من Google. شغّل الأمر نفسه غدًا (تتجدد منتصف الليل بتوقيت المحيط الهادئ)، فيكمل من هنا.'); break; }
+      throw e;
+    }
+  }
+  console.log(`\nتم في هذا التشغيل: ${done}`);
+}
+
+if (cmd === 'auth') await auth();
+else if (cmd === 'run') await run();
+else die('usage: node upload.mjs auth --client client_secret.json  |  node upload.mjs run --videos DIR [--start ISO --every 24] [--max N]');
