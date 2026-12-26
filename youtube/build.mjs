@@ -3,12 +3,16 @@
 // صوت الدرس + توقيتاته (marks) + نص التفسير + خط المصحف  →  فيديو 1080p، وفصول، وترجمة SRT، ووصف.
 //
 // الاستعمال:
-//   node build.mjs --record sd1.json --audio sd1.mp4 --book bundle-sd1.js --page 1 \
+//   node build.mjs --lesson sd106b --record sd106b.json --blobs ./blobs --books ./app \
 //                  --fonts ./fonts --out ./out [--link https://app.darajaat.de/]
 //
-// record: سجل audio/sd<page> من قاعدة بيانات التطبيق: {parts:[{asset, marks}]}
+// lesson : معرّف الدرس كما في التطبيق: sd<صفحة> أو sd<صفحة>b / c للسورة الثانية والثالثة في الصفحة
+// record : سجل audio/<lesson> من قاعدة البيانات: {parts:[{asset, sec, marks}]}
 //   marks: [ثانية, سورة, آية]            ← تلاوة آية
-//          [ثانية, 0, n, "بداية الفقرة"]  ← فقرة من شرح السعدي
+//          [ثانية, 0, n, "بداية الفقرة"]  ← فقرة من شرح السعدي (n ترتيبها داخل الجزء)
+//   لكل جزء ملف صوتي مستقل، وأزمنة marks تبدأ من صفر في كل جزء.
+// blobs  : مجلد ملفات الصوت باسم asset (كما في /data/blobs على الخادم)؛ أو --audio ملف1,ملف2 بترتيب الأجزاء
+// books  : مجلد ملفات bundle-sd*.js (أو --book ملف واحد)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,9 +22,12 @@ const { chromium } = createRequire(import.meta.url)('playwright');   // يعمل
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => {
   if (v.startsWith('--')) a.push([v.slice(2), all[i + 1]]); return a; }, []));
-for (const k of ['record', 'audio', 'book', 'page', 'fonts', 'out'])
+for (const k of ['lesson', 'record', 'fonts', 'out'])
   if (!args[k]) { console.error('missing --' + k); process.exit(1); }
-const PAGE = +args.page, OUT = path.resolve(args.out), FONTS = path.resolve(args.fonts);
+if (!args.audio && !args.blobs) { console.error('missing --blobs or --audio'); process.exit(1); }
+if (!args.book && !args.books) { console.error('missing --books or --book'); process.exit(1); }
+const LESSON = args.lesson, PAGE = +LESSON.match(/^sd(\d+)[a-z]?$/)[1];
+const OUT = path.resolve(args.out), FONTS = path.resolve(args.fonts);
 const LINK = args.link || 'https://app.darajaat.de/';
 fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 
@@ -33,52 +40,67 @@ const norm = s => String(s).replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\u0621-\u064A]/g, '');
 
 // ---------- النص: آيات الصفحة وفقرات التفسير ----------
-const src = fs.readFileSync(args.book, 'utf8');
-// كل درس في الملف سطر مستقل: BOOK.sd<page>=[...];
-const tag = 'BOOK.sd' + PAGE + '=', at = src.indexOf(tag);
-if (at < 0) throw new Error(tag + ' not in ' + args.book);
+// كل درس في الملف سطر مستقل: BOOK.<lesson>=[...];
+const tag = 'BOOK.' + LESSON + '=';
+const bookFile = args.book || fs.readdirSync(args.books).filter(f => /^bundle-sd\d+\.js$/.test(f))
+  .map(f => path.join(args.books, f)).find(f => fs.readFileSync(f, 'utf8').includes(tag));
+if (!bookFile) throw new Error(tag + ' not found');
+const src = fs.readFileSync(bookFile, 'utf8'), at = src.indexOf(tag);
+if (at < 0) throw new Error(tag + ' not in ' + bookFile);
 const tail = src.slice(at + tag.length), stop = tail.search(/\n(window\.|[A-Z]+\.)/);
 const book = JSON.parse((stop < 0 ? tail : tail.slice(0, stop)).trim().replace(/;$/, ''));
 const qi = book.findIndex(e => e.q && e.q.mp === PAGE);
-if (qi < 0) throw new Error('page ' + PAGE + ' not in ' + args.book);
+if (qi < 0) throw new Error('page ' + PAGE + ' not in ' + bookFile);
 const q = book[qi].q;
 const texts = [];
 for (let i = qi + 1; i < book.length && !book[i].q; i++) texts.push(book[i]);
 
 const ayat = {};      // "sura:ayah" → نص عثماني
-let sura = null;
+let sura = q.s || null;   // رقم السورة إن لم يكن في الصفحة عنوان سورة
 { let buf = '';
-  const flush = () => { buf = buf.trim(); };
   for (const l of q.lines) {
     if (l.h) { sura = l.h; buf = ''; continue; }
+    if (!l.t) continue;     // {b:1} سطر البسملة
     buf += ' ' + l.t;
     let m; const re = /^\s*(.*?)\s*۝([٠-٩]+)/s;
     while ((m = buf.match(re))) { ayat[sura + ':' + fromAr(m[2])] = m[1].trim(); buf = buf.slice(m[0].length); }
-  }
-  flush(); }
-const firstSura = q.lines.find(l => l.h)?.h || null;
+  } }
 
+// الفقرات بالترتيب؛ والمطابقة تتقدّم ولا ترجع، فالفقرة المكررة لا تُخلط
 const paras = texts.flatMap(t => t.t.split('\n')).map(s => s.trim()).filter(s => s && !s.startsWith('•'));
-const findPara = (n, pre) => {
+const NP = paras.map(norm);
+let pIdx = 0;
+const findPara = pre => {
   const P = norm(pre || '');
-  if (P) {
-    let i = paras.findIndex(p => norm(p).startsWith(P)); if (i >= 0) return paras[i];
-    i = paras.findIndex(p => norm(p).includes(P)); if (i >= 0) return paras[i];
-    const p12 = P.slice(0, 12); i = paras.findIndex(p => norm(p).includes(p12)); if (i >= 0) return paras[i];
-  }
-  return paras[n] || '';
+  const tries = P ? [i => NP[i].startsWith(P), i => NP[i].includes(P), i => NP[i].includes(P.slice(0, 12))] : [];
+  for (const ok of tries) for (let i = pIdx; i < NP.length; i++) if (ok(i)) { pIdx = i + 1; return paras[i]; }
+  for (const ok of tries) for (let i = 0; i < pIdx; i++) if (ok(i)) return paras[i];
+  return pIdx < paras.length ? paras[pIdx++] : '';
 };
 
-// ---------- المقاطع من التوقيتات ----------
+// ---------- الصوت: أجزاء الدرس في ملف واحد، وأزمنة marks مُزاحة بمدة ما قبلها ----------
 const rec = JSON.parse(fs.readFileSync(args.record, 'utf8'));
-const marks = rec.parts.flatMap(p => p.marks || []).map(m => Array.isArray(m) ? m : [m.t, m.ayah?.[0] || 0, m.ayah?.[1] || 0]);
-const dur = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', args.audio]).toString().trim();
+const partFiles = args.audio ? args.audio.split(',') : rec.parts.map(p => path.join(args.blobs, p.asset));
+if (partFiles.length !== rec.parts.length) throw new Error('parts: ' + rec.parts.length + ' audio files: ' + partFiles.length);
+const probe = f => +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim();
+const marks = []; let offset = 0;
+rec.parts.forEach((p, k) => {
+  const d = probe(partFiles[k]);
+  for (const m of (p.marks || []).map(m => Array.isArray(m) ? m : [m.t, m.ayah?.[0] || 0, m.ayah?.[1] || 0]))
+    marks.push([m[0] + offset, ...m.slice(1)]);
+  offset += d;
+});
+const dur = offset;
+const AUDIO = path.join(OUT, 'audio.m4a');
+fs.writeFileSync(path.join(OUT, 'parts.txt'), partFiles.map(f => `file '${path.resolve(f)}'`).join('\n'));
+execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'parts.txt'),
+  '-vn', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', AUDIO]);
 marks.sort((a, b) => a[0] - b[0]);
 let cur = null; const segs = [];
 marks.forEach((m, i) => {
   const st = m[0], en = i + 1 < marks.length ? marks[i + 1][0] : dur;
   if (m[1] > 0) { cur = [m[1], m[2]]; segs.push({ st, en, kind: 'ayah', s: m[1], a: m[2], text: ayat[m[1] + ':' + m[2]] || '' }); }
-  else segs.push({ st, en, kind: 'tafsir', s: cur?.[0], a: cur?.[1], text: findPara(m[2], m[3]) });
+  else segs.push({ st, en, kind: 'tafsir', s: cur?.[0], a: cur?.[1], text: findPara(m[3]) });
 });
 const suras = [...new Set(segs.filter(s => s.kind === 'ayah').map(s => s.s))];
 const ayRange = s => { const a = segs.filter(x => x.kind === 'ayah' && x.s === s).map(x => x.a); return [Math.min(...a), Math.max(...a)]; };
@@ -142,10 +164,10 @@ await browser.close();
 // ---------- الفيديو ----------
 const list = segs.map((g, i) => `file '${shots[i]}'\nduration ${(g.en - g.st).toFixed(3)}`).join('\n') + `\nfile '${shots.at(-1)}'\n`;
 fs.writeFileSync(path.join(OUT, 'frames.txt'), list);
-const video = path.join(OUT, `saadi-page-${String(PAGE).padStart(3, '0')}.mp4`);
+const video = path.join(OUT, `saadi-${LESSON.replace(/^sd(\d+)/, (_, n) => 'p' + n.padStart(3, '0'))}.mp4`);
 execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error',
   '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'frames.txt'),
-  '-i', args.audio,
+  '-i', AUDIO,
   '-f', 'lavfi', '-i', `color=c=0x0B6E5F:s=1920x8:r=30:d=${dur.toFixed(3)}`,
   '-filter_complex', `[0:v]fps=30,format=yuv420p[b];[b][2:v]overlay=x='W-W*t/${dur.toFixed(3)}':y=H-8:eval=frame[v]`,
   '-map', '[v]', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'stillimage',
