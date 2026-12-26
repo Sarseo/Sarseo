@@ -56,15 +56,18 @@ const texts = [];
 for (let i = qi + 1; i < book.length && !book[i].q; i++) texts.push(book[i]);
 
 const ayat = {};      // "sura:ayah" → نص عثماني
-let sura = q.s || null;   // رقم السورة إن لم يكن في الصفحة عنوان سورة
-{ let buf = '';
+let sura = q.s || null;   // رقم السورة إن لم يكن في الصفحة عنوان سورة؛ وإلا 'null' ويُطابق برقم الآية وحده
+{ let buf = '', last = 0;
   for (const l of q.lines) {
-    if (l.h) { sura = l.h; buf = ''; continue; }
+    if (l.h) { sura = l.h; buf = ''; last = 0; continue; }
     if (!l.t) continue;     // {b:1} سطر البسملة
     buf += ' ' + l.t;
     let m; const re = /^\s*(.*?)\s*۝([٠-٩]+)/s;
-    while ((m = buf.match(re))) { ayat[sura + ':' + fromAr(m[2])] = m[1].trim(); buf = buf.slice(m[0].length); }
-  } }
+    while ((m = buf.match(re))) { last = fromAr(m[2]); ayat[sura + ':' + last] = m[1].trim(); buf = buf.slice(m[0].length); }
+  }
+  // آية تبدأ في آخر الصفحة وتكمل في التالية: نعرض جزأها الموجود هنا
+  if (buf.trim() && last) ayat[sura + ':' + (last + 1)] = buf.trim() + ' …';
+}
 
 // الفقرات بالترتيب؛ والمطابقة تتقدّم ولا ترجع، فالفقرة المكررة لا تُخلط
 const paras = texts.flatMap(t => t.t.split('\n')).map(s => s.trim()).filter(s => s && !s.startsWith('•'));
@@ -99,9 +102,11 @@ marks.sort((a, b) => a[0] - b[0]);
 let cur = null; const segs = [];
 marks.forEach((m, i) => {
   const st = m[0], en = i + 1 < marks.length ? marks[i + 1][0] : dur;
-  if (m[1] > 0) { cur = [m[1], m[2]]; segs.push({ st, en, kind: 'ayah', s: m[1], a: m[2], text: ayat[m[1] + ':' + m[2]] || '' }); }
+  if (m[1] > 0) { cur = [m[1], m[2]]; segs.push({ st, en, kind: 'ayah', s: m[1], a: m[2], text: ayat[m[1] + ':' + m[2]] || ayat['null:' + m[2]] || '' }); }
   else segs.push({ st, en, kind: 'tafsir', s: cur?.[0], a: cur?.[1], text: findPara(m[3]) });
 });
+const noText = segs.filter(s => s.kind === 'ayah' && !s.text).map(s => s.s + ':' + s.a);
+if (noText.length) throw new Error('ayah text missing: ' + noText.join(' '));
 const suras = [...new Set(segs.filter(s => s.kind === 'ayah').map(s => s.s))];
 const ayRange = s => { const a = segs.filter(x => x.kind === 'ayah' && x.s === s).map(x => x.a); return [Math.min(...a), Math.max(...a)]; };
 
