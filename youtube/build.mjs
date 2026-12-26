@@ -167,6 +167,8 @@ for (let i = 0; i < segs.length; i++) {
 await browser.close();
 
 // ---------- الفيديو ----------
+// صور ثابتة: 10 إطارات/ث تكفي لشريط التقدّم، والترميز أسرع ~2.4×
+const FPS = +(process.env.FPS || 10);
 const list = segs.map((g, i) => `file '${shots[i]}'\nduration ${(g.en - g.st).toFixed(3)}`).join('\n') + `\nfile '${shots.at(-1)}'\n`;
 fs.writeFileSync(path.join(OUT, 'frames.txt'), list);
 const video = path.join(OUT, `saadi-${LESSON.replace(/^sd(\d+)/, (_, n) => 'p' + n.padStart(3, '0'))}.mp4`);
@@ -175,8 +177,8 @@ execFileSync('nice', ['-n', '15', 'ffmpeg', '-y', '-hide_banner', '-loglevel', '
   // ‎-t قبل ‎-i: بدونه يولّد ffmpeg صوراً مكررة بلا حد في آخر المقطع فتنفد الذاكرة (~6GB)
   '-f', 'concat', '-safe', '0', '-t', dur.toFixed(3), '-i', path.join(OUT, 'frames.txt'),
   '-i', AUDIO,
-  '-f', 'lavfi', '-i', `color=c=0x0B6E5F:s=1920x8:r=30:d=${dur.toFixed(3)}`,
-  '-filter_complex', `[0:v]fps=30,format=yuv420p[b];[b][2:v]overlay=x='W-W*t/${dur.toFixed(3)}':y=H-8:eval=frame[v]`,
+  '-f', 'lavfi', '-i', `color=c=0x0B6E5F:s=1920x8:r=${FPS}:d=${dur.toFixed(3)}`,
+  '-filter_complex', `[0:v]fps=${FPS},format=yuv420p[b];[b][2:v]overlay=x='W-W*t/${dur.toFixed(3)}':y=H-8:eval=frame[v]`,
   '-map', '[v]', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'stillimage',
   '-threads', String(process.env.FF_THREADS || 2), '-x264-params', 'rc-lookahead=10',
   '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-movflags', '+faststart', '-shortest', '-t', dur.toFixed(3), video]);
