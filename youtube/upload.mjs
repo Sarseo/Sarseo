@@ -119,7 +119,10 @@ async function uploadCaption(videoId, srt) {
     const r = await fetch('https://www.googleapis.com/upload/youtube/v3/captions?uploadType=multipart&part=snippet', { method: 'POST',
       headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': `multipart/related; boundary=${b}` }, body });
     if (r.ok) return JSON.parse(await r.text());
-    const t = await r.text(); if (r.status >= 500 && a < 3) { await new Promise(s => setTimeout(s, 4000)); continue; }
+    const t = await r.text();
+    // إعادة المحاولة بعد خطأ 5xx قد تجد الترجمة قد أُنشئت فعلاً في المحاولة الأولى
+    if (r.status === 409 && /alreadyExists/.test(t)) return { alreadyExists: true };
+    if (r.status >= 500 && a < 3) { await new Promise(s => setTimeout(s, 4000)); continue; }
     throw new ApiError(r.status, t);
   }
 }
@@ -186,7 +189,8 @@ async function run() {
       done++;
     } catch (e) {
       if (e.quota) { console.log('\n■ انتهت حصة اليوم من Google. شغّل الأمر نفسه غدًا (تتجدد منتصف الليل بتوقيت المحيط الهادئ)، فيكمل من هنا.'); break; }
-      throw e;
+      console.log('  ✗ ' + f + ': ' + (e.status || '') + ' ' + String(e.message || e).replace(/\s+/g, ' ').slice(0, 300));
+      fs.appendFileSync(path.join(DIR, 'upload-failed.txt'), new Date().toISOString() + ' ' + f + ' ' + (e.status || '') + '\n');
     }
   }
   console.log(`\nتم في هذا التشغيل: ${done}`);
