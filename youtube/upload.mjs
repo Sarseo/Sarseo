@@ -141,7 +141,11 @@ async function run() {
   const files = fs.readdirSync(DIR).filter(f => /^saadi-p\d+[a-z]?\.mp4$/.test(f)).sort((a, b) => order(a) - order(b));
   // موعد كل فيديو ثابت بترتيبه في السلسلة كلها، فلا يتغير إن رُفع على أيام
   const slot = new Map(files.map((f, i) => [f, i]));
-  const todo = files.filter(f => { const s = state.videos[f]; return !s || (!args['no-captions'] && !s.caption) || (!args['no-playlists'] && !s.playlist); });
+  // --captions-only: يضيف الترجمات للفيديوهات المرفوعة فقط، ولا يرفع جديداً
+  const capOnly = !!args['captions-only'];
+  const todo = files.filter(f => { const s = state.videos[f];
+    if (capOnly) return s?.id && !s.caption;
+    return !s || !s.id || (!args['no-captions'] && !s.caption) || (!args['no-playlists'] && !s.playlist); });
   console.log(`فيديوهات: ${files.length} · مرفوعة كاملة: ${files.length - todo.length} · المتبقي: ${todo.length}`);
 
   // --notify all (افتراضي) | first: إشعار المشتركين لأول فيديو في كل تشغيل فقط | none
@@ -156,7 +160,7 @@ async function run() {
     console.log(`\n${f}  ${info.title}${at ? '  ← ينشر ' + at.toISOString() : ''}`);
     if (args.dry) { done++; continue; }
     try {
-      if (!s.id) {
+      if (!s.id && !capOnly) {
         const status = at && at > new Date() ? { privacyStatus: 'private', publishAt: at.toISOString() } : { privacyStatus: privacy };
         const v = await uploadVideo(path.join(DIR, f), {
           snippet: { title: info.title.slice(0, 100), description: desc.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
@@ -169,7 +173,7 @@ async function run() {
       if (!args['no-captions'] && !s.caption && fs.existsSync(base + '.ar.srt')) {
         await uploadCaption(s.id, base + '.ar.srt'); s.caption = true; save(); console.log('  ✓ الترجمة');
       }
-      if (!args['no-playlists'] && !s.playlist) {
+      if (!args['no-playlists'] && !capOnly && !s.playlist) {
         if (!state.playlists[juz]) {
           const pl = await api('POST', 'playlists?part=snippet,status', { snippet: { title: 'تفسير السعدي — الجزء ' + JUZ_AR[juz - 1],
             description: 'شرح تفسير السعدي (تيسير الكريم الرحمن) للجزء ' + JUZ_AR[juz - 1] + '، صفحةً صفحة، مع عرض الآيات ونص التفسير.\nhttps://app.darajaat.de/',
