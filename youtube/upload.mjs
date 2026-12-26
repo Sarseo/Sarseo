@@ -40,12 +40,18 @@ async function auth() {
   console.log('2) بعد الموافقة ينتقل المتصفح إلى صفحة 127.0.0.1 قد لا تفتح. هذا طبيعي.');
   console.log('   انسخ عنوانها كاملًا من شريط العنوان والصقه هنا:\n');
   const code = await new Promise(res => {
+    let rl;
+    const done = k => { srv.close(); rl?.close(); res(k); };
     const srv = http.createServer((req, r) => { const u = new URL(req.url, REDIRECT); const k = u.searchParams.get('code');
-      if (k) { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r.end('<p dir="rtl">تم. ارجع إلى الطرفية.</p>'); srv.close(); res(k); } else r.end(); });
+      if (k) { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r.end('<p dir="rtl">تم. ارجع إلى الطرفية.</p>'); done(k); } else r.end(); });
     srv.on('error', () => {}); srv.listen(8085, '127.0.0.1');
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question('> ').then(line => { rl.close(); srv.close(); const s = line.trim();
-      res(s.includes('code=') ? new URL(s.startsWith('http') ? s : REDIRECT + '/?' + s.split('?').pop()).searchParams.get('code') : s); });
+    // لصق يدوي: نقبل فقط عنوانًا فيه code= أو رمزًا يبدأ بـ 4/، ونتجاهل غير ذلك
+    rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.on('line', line => { const s = line.trim();
+      if (s.includes('code=')) done(new URL(s.startsWith('http') ? s : REDIRECT + '/?' + s.split('?').pop()).searchParams.get('code'));
+      else if (/^4\/[\w-]+$/.test(s)) done(s);
+      else if (s) console.log('   (تجاهلت هذا السطر — الصق عنوان 127.0.0.1 كاملًا، أو انتظر)'); });
+    rl.setPrompt('> '); rl.prompt();
   });
   const t = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({
     code, client_id: cl.client_id, client_secret: cl.client_secret, redirect_uri: REDIRECT, grant_type: 'authorization_code' }) })).json();
