@@ -41,7 +41,7 @@ async function auth() {
   console.log('   انسخ عنوانها كاملًا من شريط العنوان والصقه هنا:\n');
   const code = await new Promise(res => {
     const srv = http.createServer((req, r) => { const u = new URL(req.url, REDIRECT); const k = u.searchParams.get('code');
-      if (k) { r.end('تم. ارجع إلى الطرفية.'); srv.close(); res(k); } else r.end(); });
+      if (k) { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r.end('<p dir="rtl">تم. ارجع إلى الطرفية.</p>'); srv.close(); res(k); } else r.end(); });
     srv.on('error', () => {}); srv.listen(8085, '127.0.0.1');
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     rl.question('> ').then(line => { rl.close(); srv.close(); const s = line.trim();
