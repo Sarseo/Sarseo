@@ -49,7 +49,8 @@ for (const r of todo) {
   const t0 = Date.now();
   try {
     execFileSync('node', [BUILD, '--lesson', r.id, '--record', recFile, '--blobs', args.blobs, '--books', args.books,
-      '--fonts', args.fonts, '--out', work, ...(args.link ? ['--link', args.link] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
+      '--fonts', args.fonts, '--out', work, ...(args.link ? ['--link', args.link] : []),
+      ...(args.logo ? ['--logo', path.resolve(args.logo), '--logo-pos', args['logo-pos'] || 'tr'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     for (const ext of ['.mp4', '.ar.srt', '.txt', '.json']) fs.renameSync(path.join(work, name(r.id) + ext), path.join(OUT, name(r.id) + ext));
     fs.rmSync(work, { recursive: true, force: true });
     ok++; console.log(`✓ ${r.id}  ${Math.round((Date.now() - t0) / 1000)}s`);
