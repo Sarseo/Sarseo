@@ -128,9 +128,9 @@ header{position:absolute;top:70px;right:110px;left:110px;display:flex;justify-co
 header b{color:#0B6E5F;font-weight:700}
 .brand{display:flex;align-items:center;gap:14px;color:#0B6E5F;font-weight:700;font-size:36px}
 .brand i{width:46px;height:46px;border-radius:13px;background:#0B6E5F;display:grid;place-items:center;color:#fffbf1;font-style:normal;font-size:30px}
-.logo{position:absolute;height:150px;width:auto}
-.logo.tr{top:56px;right:84px}.logo.br{bottom:56px;right:84px}
-body.tr header{right:250px}body.br footer{right:250px}
+.logo{position:absolute;height:96px;width:auto}
+.logo.tr{top:58px;right:90px}.logo.br{bottom:52px;right:90px}
+body.tr header{right:200px}body.br footer{right:200px}
 main{position:absolute;top:170px;bottom:120px;right:150px;left:150px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
 .ay{font-family:Hafs;font-size:86px;line-height:1.9;color:#1d1a12}
 .ay .n{color:#0B6E5F}
