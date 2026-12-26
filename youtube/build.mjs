@@ -167,7 +167,8 @@ fs.writeFileSync(path.join(OUT, 'frames.txt'), list);
 const video = path.join(OUT, `saadi-${LESSON.replace(/^sd(\d+)/, (_, n) => 'p' + n.padStart(3, '0'))}.mp4`);
 // nice + عدد خيوط محدود: الخادم يشغّل التطبيق أيضاً، فلا نستهلك ذاكرته كلها
 execFileSync('nice', ['-n', '15', 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-filter_complex_threads', '1',
-  '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'frames.txt'),
+  // ‎-t قبل ‎-i: بدونه يولّد ffmpeg صوراً مكررة بلا حد في آخر المقطع فتنفد الذاكرة (~6GB)
+  '-f', 'concat', '-safe', '0', '-t', dur.toFixed(3), '-i', path.join(OUT, 'frames.txt'),
   '-i', AUDIO,
   '-f', 'lavfi', '-i', `color=c=0x0B6E5F:s=1920x8:r=30:d=${dur.toFixed(3)}`,
   '-filter_complex', `[0:v]fps=30,format=yuv420p[b];[b][2:v]overlay=x='W-W*t/${dur.toFixed(3)}':y=H-8:eval=frame[v]`,

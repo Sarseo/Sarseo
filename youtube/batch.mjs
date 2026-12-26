@@ -11,6 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+// إن نقصت الذاكرة فليُقتل هذا العمل (ومن يتفرع منه) قبل خدمات التطبيق
+try { (await import('node:fs')).writeFileSync('/proc/self/oom_score_adj', '1000'); } catch {}
 import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => {
