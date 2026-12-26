@@ -86,9 +86,9 @@ async function api(method, p, body, base = 'https://www.googleapis.com/youtube/v
 }
 
 // رفع قابل للاستئناف: إن انقطع الاتصال يسأل الخادم أين وصل ويكمل
-async function uploadVideo(file, meta) {
+async function uploadVideo(file, meta, notify = true) {
   const size = fs.statSync(file).size;
-  const start = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+  const start = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status' + (notify ? '' : '&notifySubscribers=false'), {
     method: 'POST', headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json; charset=UTF-8',
       'X-Upload-Content-Length': String(size), 'X-Upload-Content-Type': 'video/mp4' }, body: JSON.stringify(meta) });
   if (!start.ok) throw new ApiError(start.status, await start.text());
@@ -144,6 +144,8 @@ async function run() {
   const todo = files.filter(f => { const s = state.videos[f]; return !s || (!args['no-captions'] && !s.caption) || (!args['no-playlists'] && !s.playlist); });
   console.log(`فيديوهات: ${files.length} · مرفوعة كاملة: ${files.length - todo.length} · المتبقي: ${todo.length}`);
 
+  // --notify all (افتراضي) | first: إشعار المشتركين لأول فيديو في كل تشغيل فقط | none
+  const notifyMode = args.notify || 'all'; let sent = 0;
   let done = 0;
   for (const f of todo) {
     if (done >= max) break;
@@ -159,7 +161,9 @@ async function run() {
         const v = await uploadVideo(path.join(DIR, f), {
           snippet: { title: info.title.slice(0, 100), description: desc.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
             tags: ['تفسير السعدي', 'تفسير القرآن', 'السعدي', 'تيسير الكريم الرحمن', 'درجات', 'الجزء ' + JUZ_AR[juz - 1]] },
-          status: { ...status, selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } });
+          status: { ...status, selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } },
+          notifyMode === 'all' || (notifyMode === 'first' && sent === 0));
+        sent++;
         s.id = v.id; save(); console.log('  ✓ رُفع: https://youtu.be/' + v.id);
       }
       if (!args['no-captions'] && !s.caption && fs.existsSync(base + '.ar.srt')) {
