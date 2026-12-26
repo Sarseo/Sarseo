@@ -151,6 +151,35 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
 await page.goto('file://' + tpl);
 await page.evaluate(() => document.fonts.ready);
+// الفقرة الطويلة تُقسم على عدة شاشات بخط لا يقل عن MIN_FS بدل تصغيره؛ وتُوزّع مدتها بنسبة طول كل جزء
+const MIN_FS = +(process.env.MIN_FS || 42);
+{
+  const fits = async (txt, a) => page.evaluate(([b, fs]) => {
+    const m = document.getElementById('m'); m.innerHTML = b;
+    m.querySelector('.tx').style.setProperty('--fs', fs + 'px');
+    return m.scrollHeight <= m.clientHeight + 2;
+  }, [`${a ? '<div class="tag">x</div>' : ''}<div class="tx">${quoteMark(txt)}</div>`, MIN_FS]);
+  const out = [];
+  for (const g of segs) {
+    if (g.kind !== 'tafsir' || !g.text || await fits(g.text, g.a)) { out.push(g); continue; }
+    const w = g.text.split(/\s+/);
+    // مواضع القطع المفضّلة: بعد علامة ترقيم، وخارج ﴿﴾
+    const ok = []; let q = 0;
+    w.forEach((x, i) => { q += (x.match(/﴿/g) || []).length - (x.match(/﴾/g) || []).length; ok[i] = q <= 0 && /[.،؛:!؟]$/.test(x); });
+    const parts = []; let i0 = 0;
+    while (i0 < w.length) {
+      let lo = i0 + 1, hi = w.length;           // أكبر عدد كلمات يتسع
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (await fits(w.slice(i0, mid).join(' '), g.a)) lo = mid; else hi = mid - 1; }
+      let end = lo;
+      if (end < w.length) { for (let k = end - 1; k >= i0 + Math.ceil((end - i0) * 0.5); k--) if (ok[k]) { end = k + 1; break; } }
+      parts.push(w.slice(i0, end).join(' ')); i0 = end;
+    }
+    const tot = parts.reduce((n, x) => n + x.length, 0); let t = g.st;
+    parts.forEach((x, k) => { const d = (g.en - g.st) * x.length / tot;
+      out.push({ ...g, st: t, en: k === parts.length - 1 ? g.en : t + d, text: x, part: [k + 1, parts.length] }); t += d; });
+  }
+  segs.splice(0, segs.length, ...out);
+}
 const shots = [];
 for (let i = 0; i < segs.length; i++) {
   const g = segs[i];
@@ -158,7 +187,7 @@ for (let i = 0; i < segs.length; i++) {
   const head = `تفسير السعدي · <b>${esc(sname)}</b>${g.a ? ' · الآية ' + ar(g.a) : ''}`;
   let body;
   if (g.kind === 'ayah') body = `<div class="tag">تلاوة</div><div class="ay">${esc(g.text)} <span class="n">۝${ar(g.a)}</span></div>`;
-  else body = `${g.a ? `<div class="tag">تفسير الآية ${ar(g.a)}</div>` : ''}<div class="tx">${quoteMark(g.text)}</div>`;
+  else body = `${g.a ? `<div class="tag">تفسير الآية ${ar(g.a)}${g.part ? ` · ${ar(g.part[0])} من ${ar(g.part[1])}` : ''}</div>` : ''}<div class="tx">${quoteMark(g.text)}</div>`;
   await page.evaluate(([h, b, f]) => {
     document.getElementById('h1').innerHTML = h; document.getElementById('m').innerHTML = b;
     document.getElementById('f1').textContent = f;
