@@ -29,6 +29,8 @@ if (!args.book && !args.books) { console.error('missing --books or --book'); pro
 const LESSON = args.lesson, PAGE = +LESSON.match(/^sd(\d+)[a-z]?$/)[1];
 const OUT = path.resolve(args.out), FONTS = path.resolve(args.fonts);
 const LINK = args.link || 'https://app.darajaat.de/';
+// --mode video (افتراضي) | thumb: الصورة المصغّرة فقط | shorts: مقاطع قصيرة عمودية، مقطع لكل آية وتفسيرها
+const MODE = args.mode || 'video';
 fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 
 const SURA = ["الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة","يونس","هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه","الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم","لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر","فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق","الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة","الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج","نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس","التكوير","الانفطار","المطففين","الانشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد","الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر","المسد","الإخلاص","الفلق","الناس"];
@@ -96,7 +98,7 @@ rec.parts.forEach((p, k) => {
 const dur = offset;
 const AUDIO = path.join(OUT, 'audio.m4a');
 fs.writeFileSync(path.join(OUT, 'parts.txt'), partFiles.map(f => `file '${path.resolve(f)}'`).join('\n'));
-execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'parts.txt'),
+if (MODE !== 'thumb') execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'parts.txt'),
   '-vn', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', AUDIO]);
 marks.sort((a, b) => a[0] - b[0]);
 let cur = null; const segs = [];
@@ -147,6 +149,133 @@ ${LOGO ? `<img class="logo ${LOGO_POS}" src="file://${LOGO}">` : ''}
 const tpl = path.join(OUT, 'frame.html'); fs.writeFileSync(tpl, html);
 
 const quoteMark = s => esc(s).replace(/﴿([^﴾]*)﴾/g, '<q>﴿$1﴾</q>');
+
+const LESSON_TAG = LESSON.replace(/^sd(\d+)/, (_, n) => 'p' + n.padStart(3, '0'));
+const rangeOf = () => suras.map(s => { const [a, b] = ayRange(s); return 'سورة ' + SURA[s - 1] + ' (' + (a === b ? ar(a) : ar(a) + '–' + ar(b)) + ')'; }).join(' و');
+const FONT_CSS = `@font-face{font-family:Amiri;src:url(${fontUrl('f0.woff2')})}
+@font-face{font-family:Amiri;font-weight:700;src:url(${fontUrl('f3.woff2')})}
+@font-face{font-family:Hafs;src:url(${fontUrl('uthmanic-hafs.ttf')})}*{box-sizing:border-box;margin:0}`;
+const words = (t, n) => { const w = t.replace(/\s+/g, ' ').trim().split(' '); return w.length > n ? w.slice(0, n).join(' ') + ' …' : w.join(' '); };
+
+// ---------- الصورة المصغّرة 1280×720 ----------
+if (MODE === 'thumb') {
+  const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  const setContent = async h => { const f = path.join(OUT, 'thumb.html'); fs.writeFileSync(f, h); await pg.goto('file://' + f); };
+  const first = segs.find(g => g.kind === 'ayah');
+  const main = suras.map(x => 'سورة ' + SURA[x - 1]).join(' · ');
+  const sub = suras.map(x => { const [a, c] = ayRange(x); return a === c ? 'الآية ' + ar(a) : (c - a === 1 ? 'الآيتان ' : 'الآيات ') + ar(a) + '–' + ar(c); }).join(' · ');
+  await setContent(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>${FONT_CSS}
+body{width:1280px;height:720px;overflow:hidden;font-family:Amiri,serif;color:#fff8e6;position:relative;
+ background:radial-gradient(900px 600px at 70% 40%,#148a77,#0B6E5F 45%,#053d34)}
+.fr{position:absolute;inset:22px;border:3px solid #d9b45a;border-radius:26px}
+.k{position:absolute;top:58px;right:70px;font-size:46px;font-weight:700;color:#f3cf72}
+.logo{position:absolute;top:44px;left:64px;height:120px;filter:invert(1) sepia(.5) saturate(2) hue-rotate(-10deg) brightness(1.05)}
+.m{position:absolute;right:70px;left:70px;top:170px;font-size:${main.length > 14 ? 104 : 140}px;font-weight:700;line-height:1.15;text-shadow:0 4px 18px #0006}
+.s{position:absolute;right:74px;top:${main.length > 14 ? 330 : 360}px;font-size:76px;font-weight:700;color:#f3cf72}
+.a{position:absolute;right:70px;left:70px;bottom:118px;font-family:Hafs;font-size:44px;color:#e9f3ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p{position:absolute;bottom:52px;right:74px;font-size:36px;color:#cfe5df}
+.p b{background:#f3cf72;color:#053d34;border-radius:12px;padding:0 18px;margin-left:12px}
+</style></head><body><div class="fr"></div>
+<div class="k">تفسير السعدي</div>${LOGO ? `<img class="logo" src="file://${LOGO}">` : ''}
+<div class="m">${esc(main)}</div><div class="s">${esc(sub)}</div>
+<div class="a">﴿${esc(words(first?.text || '', 9))}﴾</div>
+<div class="p"><b>صفحة ${ar(PAGE)}</b> شرح مبسّط صفحةً صفحة</div></body></html>`);
+  await pg.evaluate(() => document.fonts.ready);
+  await pg.screenshot({ path: path.join(OUT, `saadi-${LESSON_TAG}.jpg`), type: 'jpeg', quality: 88 });
+  await b.close(); console.log(JSON.stringify({ thumb: `saadi-${LESSON_TAG}.jpg` })); process.exit(0);
+}
+
+// ---------- المقاطع القصيرة 1080×1920 ----------
+if (MODE === 'shorts') {
+  const MAXD = +(args['max-sec'] || 178), MIND = 8;
+  // مجموعة = آية أو أكثر متتالية، ثم فقرات تفسيرها
+  const groups = []; let g = null;
+  for (const x of segs) {
+    if (x.kind === 'ayah') { if (!g || g.taf.length) { g = { ay: [], taf: [] }; groups.push(g); } g.ay.push(x); }
+    else if (g) g.taf.push(x);
+  }
+  const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 1080, height: 1920 } });
+  const setContent = async h => { const f = path.join(OUT, 'short.html'); fs.writeFileSync(f, h); await pg.goto('file://' + f); };
+  await setContent(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>${FONT_CSS}
+body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2a2418;position:relative;background:radial-gradient(900px 1300px at 50% 40%,#fffdf6,#f1e7cf)}
+.fr{position:absolute;inset:26px;border:2px solid #d8c48f;border-radius:30px}
+.logo{position:absolute;top:70px;left:80px;height:120px}
+.hd{position:absolute;top:92px;right:90px;font-size:40px;color:#7a5a1c}.hd b{color:#0B6E5F;display:block;font-size:52px}
+#m{position:absolute;top:290px;bottom:470px;right:90px;left:90px;display:flex;flex-direction:column;justify-content:center;text-align:center}#m>*{flex-shrink:0}
+.ay{font-family:Hafs;font-size:var(--af,80px);line-height:1.9;color:#1d1a12}.ay .n{color:#0B6E5F}
+.ays{font-family:Hafs;font-size:var(--af,44px);line-height:1.8;color:#5b4c2c;border-bottom:2px solid #e3d3a8;padding-bottom:22px;margin-bottom:30px;max-height:520px;overflow:hidden}
+.tg{font-size:36px;color:#9a6e14;margin-bottom:14px}
+.tx{font-size:var(--fs,56px);line-height:1.85;text-align:justify;text-align-last:center}
+.tx q{quotes:none;color:#0B6E5F;font-weight:700}
+.ft{position:absolute;bottom:400px;right:90px;left:90px;text-align:center;font-size:34px;color:#9a8a66}
+</style></head><body><div class="fr"></div>${LOGO ? `<img class="logo" src="file://${LOGO}">` : ''}
+<div class="hd" id="h"></div><div id="m"></div><div class="ft">التفسير كاملاً على القناة · darajaat.de</div></body></html>`);
+  await pg.evaluate(() => document.fonts.ready);
+  // يضع المحتوى ويصغّر الخط حتى يتسع؛ يرجع هل اتسع بخط لا يقل عن الحد الأدنى
+  const put = (h, m) => pg.evaluate(([h, m]) => {
+    document.getElementById('h').innerHTML = h; const M = document.getElementById('m'); M.innerHTML = m;
+    const fit = () => M.scrollHeight <= M.clientHeight + 2;
+    const ay = M.querySelector('.ay,.ays'), tx = M.querySelector('.tx');
+    if (ay) { let f = ay.classList.contains('ay') ? 80 : 44; ay.style.setProperty('--af', f + 'px');
+      const lim = ay.classList.contains('ay') ? 46 : 32;
+      while ((ay.classList.contains('ays') ? ay.scrollHeight > ay.clientHeight + 2 : !fit()) && f > lim) { f -= 2; ay.style.setProperty('--af', f + 'px'); } }
+    if (tx) { let f = 56; tx.style.setProperty('--fs', f + 'px'); while (!fit() && f > 46) { f -= 2; tx.style.setProperty('--fs', f + 'px'); } }
+    return fit();
+  }, [h, m]);
+  const made = []; let k = 0;
+  for (const G of groups) {
+    const st = G.ay[0].st, en = (G.taf.at(-1) || G.ay.at(-1)).en, d = en - st;
+    if (!G.taf.length || d < MIND || d > MAXD || G.ay.some(a => !a.text)) continue;
+    const s0 = G.ay[0].s, a0 = G.ay[0].a, a1 = G.ay.at(-1).a;
+    const ayLbl = a0 === a1 ? 'الآية ' + ar(a0) : (a1 - a0 === 1 ? 'الآيتان ' : 'الآيات ') + ar(a0) + '–' + ar(a1);
+    const head = `تفسير السعدي<b>سورة ${esc(SURA[s0 - 1])} · ${ayLbl}</b>`;
+    const ayHtml = G.ay.map(a => `${esc(a.text)} <span class="n">۝${ar(a.a)}</span>`).join(' ');
+    const dir = path.join(OUT, 'sf' + k); fs.mkdirSync(dir, { recursive: true });
+    const fr = []; const shot = async (dur) => { const f = path.join(dir, fr.length + '.png'); await pg.screenshot({ path: f }); fr.push([f, dur]); };
+    for (const a of G.ay) { await put(head, `<div class="ay">${ayHtml}</div>`); await shot(a.en - a.st); }
+    for (const t of G.taf) {
+      // الفقرة الطويلة تُقسم على عدة شاشات عند علامات الترقيم، والمدة بنسبة الطول
+      const w = t.text.split(/\s+/), parts = []; let i0 = 0;
+      const mk = x => `<div class="ays">${ayHtml}</div><div class="tx">${quoteMark(x)}</div>`;
+      while (i0 < w.length) {
+        let lo = i0 + 1, hi = w.length;
+        while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (await put(head, mk(w.slice(i0, mid).join(' ')))) lo = mid; else hi = mid - 1; }
+        let e = lo; if (e < w.length) for (let q = e - 1; q >= i0 + Math.ceil((e - i0) / 2); q--) if (/[.،؛:!؟]$/.test(w[q])) { e = q + 1; break; }
+        parts.push(w.slice(i0, e).join(' ')); i0 = e;
+      }
+      const tot = parts.reduce((n, x) => n + x.length, 0) || 1;
+      for (const x of parts) { await put(head, mk(x)); await shot((t.en - t.st) * x.length / tot); }
+    }
+    const name = `short-${LESSON_TAG}-${String(++k).padStart(2, '0')}`;
+    fs.writeFileSync(path.join(dir, 'f.txt'), fr.map(([f, x]) => `file '${f}'\nduration ${x.toFixed(3)}`).join('\n') + `\nfile '${fr.at(-1)[0]}'\n`);
+    execFileSync('nice', ['-n', '15', 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
+      '-f', 'concat', '-safe', '0', '-t', d.toFixed(3), '-i', path.join(dir, 'f.txt'),
+      '-ss', st.toFixed(3), '-t', d.toFixed(3), '-i', AUDIO,
+      '-map', '0:v', '-map', '1:a', '-vf', 'fps=10,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-tune', 'stillimage',
+      '-threads', String(process.env.FF_THREADS || 2), '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-t', d.toFixed(3),
+      path.join(OUT, name + '.mp4')]);
+    fs.rmSync(dir, { recursive: true, force: true });
+    const firstAy = G.ay[0].text.replace(/\s+/g, ' ');
+    let title = `﴿${words(firstAy, 7)}﴾ | تفسير السعدي | ${SURA[s0 - 1]} ${ar(a0)}`;
+    if (title.length > 90) title = `﴿${words(firstAy, 4)}﴾ | تفسير السعدي | ${SURA[s0 - 1]} ${ar(a0)}`;
+    title += ' #shorts';
+    const desc = `تفسير ${ayLbl} من سورة ${SURA[s0 - 1]} — من «تيسير الكريم الرحمن» للشيخ عبد الرحمن السعدي رحمه الله.
+
+﴿${G.ay.map(a => a.text).join(' ')}﴾
+
+${G.taf.map(t => t.text).join('\n\n').slice(0, 3000)}
+
+تفسير الصفحة كاملة على القناة، وتطبيق «درجات»: ${LINK}
+
+#تفسير_السعدي #تفسير_القرآن #قرآن #shorts`;
+    fs.writeFileSync(path.join(OUT, name + '.txt'), desc);
+    fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify({ title, page: PAGE, lesson: LESSON, sura: s0, ayat: [a0, a1], duration: d }, null, 1));
+    made.push({ name, d: Math.round(d) });
+  }
+  await b.close();
+  console.log(JSON.stringify({ shorts: made.length, groups: groups.length, made }));
+  process.exit(0);
+}
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
 await page.goto('file://' + tpl);

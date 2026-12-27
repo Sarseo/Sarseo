@@ -5,6 +5,7 @@
 //                  --blobs /mnt/HC_Volume_107402272/data/blobs \
 //                  --books <مجلد التطبيق الذي فيه bundle-sd*.js> \
 //                  --fonts ./fonts --out ./videos [--from 1 --to 604] [--only sd1,sd106b]
+//                  [--mode video|thumb|shorts]   thumb: صور مصغّرة saadi-pNNN.jpg · shorts: مقاطع قصيرة في OUT/shorts
 //
 // يحتاج: node 22 مع playwright و chromium، و ffmpeg، و sqlite3.
 
@@ -39,19 +40,26 @@ const todo = recs.filter(r => ONLY ? ONLY.has(r.id) : page(r.id) >= FROM && page
 console.log(`records: ${recs.length} · to build: ${todo.length}`);
 
 const name = id => 'saadi-' + id.replace(/^sd(\d+)/, (_, n) => 'p' + n.padStart(3, '0'));
+const MODE = args.mode || 'video';
+const SHORTS = path.join(OUT, 'shorts'); if (MODE === 'shorts') fs.mkdirSync(SHORTS, { recursive: true });
 let ok = 0, skip = 0, fail = 0;
 for (const r of todo) {
-  const final = path.join(OUT, name(r.id) + '.mp4');
+  const final = MODE === 'thumb' ? path.join(OUT, name(r.id) + '.jpg')
+    : MODE === 'shorts' ? path.join(SHORTS, '.done-' + r.id) : path.join(OUT, name(r.id) + '.mp4');
   if (fs.existsSync(final)) { skip++; continue; }
   const recFile = path.join(OUT, 'records', r.id + '.json');
   fs.writeFileSync(recFile, JSON.stringify(r.data));
-  const work = path.join(OUT, 'work-' + r.id);
+  const work = path.join(OUT, (MODE === 'video' ? 'work-' : MODE + '-work-') + r.id);
   const t0 = Date.now();
   try {
     execFileSync('node', [BUILD, '--lesson', r.id, '--record', recFile, '--blobs', args.blobs, '--books', args.books,
-      '--fonts', args.fonts, '--out', work, ...(args.link ? ['--link', args.link] : []),
+      '--fonts', args.fonts, '--out', work, '--mode', MODE, ...(args.link ? ['--link', args.link] : []),
       ...(args.logo ? ['--logo', path.resolve(args.logo), '--logo-pos', args['logo-pos'] || 'tr'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
-    for (const ext of ['.mp4', '.ar.srt', '.txt', '.json']) fs.renameSync(path.join(work, name(r.id) + ext), path.join(OUT, name(r.id) + ext));
+    if (MODE === 'thumb') fs.renameSync(path.join(work, name(r.id) + '.jpg'), final);
+    else if (MODE === 'shorts') {
+      for (const f of fs.readdirSync(work).filter(f => /^short-.*\.(mp4|txt|json)$/.test(f))) fs.renameSync(path.join(work, f), path.join(SHORTS, f));
+      fs.writeFileSync(final, '');
+    } else for (const ext of ['.mp4', '.ar.srt', '.txt', '.json']) fs.renameSync(path.join(work, name(r.id) + ext), path.join(OUT, name(r.id) + ext));
     fs.rmSync(work, { recursive: true, force: true });
     ok++; console.log(`✓ ${r.id}  ${Math.round((Date.now() - t0) / 1000)}s`);
   } catch (e) {

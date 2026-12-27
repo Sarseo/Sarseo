@@ -14,6 +14,10 @@
 //   --no-captions         بلا ترجمة (الترجمة 400 وحدة من 10,000 يوميًّا؛ بدونها يُرفع أكثر)
 //   --no-playlists        بلا قوائم تشغيل
 //   --dry                 يعرض ما سيُرفع ولا يرفع شيئًا
+//   الصورة المصغّرة saadi-pNNN.jpg تُرفع إن وُجدت (تحتاج قناة موثّقة بالهاتف)
+//
+//   node upload.mjs shorts --videos /path/videos/shorts --max 3 --every 8
+//       يرفع المقاطع القصيرة، ويجدول نشرها واحداً كل 8 ساعات بعد آخر مقطع مجدول
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -127,6 +131,12 @@ async function uploadCaption(videoId, srt) {
   }
 }
 
+async function setThumb(videoId, jpg) {
+  const r = await fetch('https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=' + videoId, { method: 'POST',
+    headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'image/jpeg' }, body: fs.readFileSync(jpg) });
+  if (!r.ok) throw new ApiError(r.status, await r.text());
+}
+
 // ---------------------------------------------------------------- الأجزاء وقوائم التشغيل
 const JUZ_START = [1, 22, 42, 62, 82, 102, 121, 142, 162, 182, 201, 222, 242, 262, 282, 302, 322, 342, 362, 382, 402, 422, 442, 462, 482, 502, 522, 542, 562, 582];
 const juzOf = p => JUZ_START.filter(s => s <= p).length;
@@ -148,7 +158,9 @@ async function run() {
   const capOnly = !!args['captions-only'];
   const todo = files.filter(f => { const s = state.videos[f];
     if (capOnly) return s?.id && !s.caption;
-    return !s || !s.id || (!args['no-captions'] && !s.caption) || (!args['no-playlists'] && !s.playlist); });
+    return !s || !s.id || (!args['no-captions'] && !s.caption) || (!args['no-playlists'] && !s.playlist)
+      || (!args['no-thumbs'] && !s.thumb && fs.existsSync(path.join(DIR, f.replace(/\.mp4$/, '.jpg')))); });
+  let thumbOff = !!args['no-thumbs'];
   console.log(`فيديوهات: ${files.length} · مرفوعة كاملة: ${files.length - todo.length} · المتبقي: ${todo.length}`);
 
   // --notify all (افتراضي) | first: إشعار المشتركين لأول فيديو في كل تشغيل فقط | none
@@ -173,6 +185,11 @@ async function run() {
         sent++;
         s.id = v.id; save(); console.log('  ✓ رُفع: https://youtu.be/' + v.id);
       }
+      if (!thumbOff && !capOnly && !s.thumb && fs.existsSync(base + '.jpg')) {
+        try { await setThumb(s.id, base + '.jpg'); s.thumb = true; save(); console.log('  ✓ الصورة المصغّرة'); }
+        catch (e) { if (e.quota) throw e; thumbOff = true;
+          console.log('  ✗ الصورة المصغّرة: ' + e.status + ' — غالباً القناة غير موثّقة: youtube.com/verify . نكمل بدونها.'); }
+      }
       if (!args['no-captions'] && !s.caption && fs.existsSync(base + '.ar.srt')) {
         await uploadCaption(s.id, base + '.ar.srt'); s.caption = true; save(); console.log('  ✓ الترجمة');
       }
@@ -196,6 +213,43 @@ async function run() {
   console.log(`\nتم في هذا التشغيل: ${done}`);
 }
 
+async function shorts() {
+  const DIR = path.resolve(args.videos || die('missing --videos'));
+  const STATE = path.join(DIR, 'uploaded.json');
+  const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { videos: {}, lastAt: null };
+  const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
+  const max = +(args.max || 3), every = +(args.every || 8) * 3600e3;
+  // روابط دروس الصفحات الكاملة المرفوعة (المجلد الأب)
+  const LONG = path.join(DIR, '..', 'uploaded.json'), long = fs.existsSync(LONG) ? JSON.parse(fs.readFileSync(LONG, 'utf8')).videos : {};
+  const order = f => { const m = f.match(/p(\d+)([a-z]?)-(\d+)/); return (+m[1] * 10 + (m[2] ? m[2].charCodeAt(0) - 96 : 0)) * 100 + +m[3]; };
+  const todo = fs.readdirSync(DIR).filter(f => /^short-p\d+[a-z]?-\d+\.mp4$/.test(f) && !state.videos[f]?.id).sort((a, b) => order(a) - order(b));
+  console.log(`مقاطع قصيرة غير مرفوعة: ${todo.length}`);
+  let done = 0;
+  for (const f of todo.slice(0, max)) {
+    const base = path.join(DIR, f.replace(/\.mp4$/, '')), info = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
+    let desc = fs.readFileSync(base + '.txt', 'utf8');
+    const lv = long['saadi-' + f.match(/p\d+[a-z]?/)[0] + '.mp4'];
+    if (lv?.id) desc = desc.replace('تفسير الصفحة كاملة على القناة', 'تفسير الصفحة كاملة: https://youtu.be/' + lv.id + '\n');
+    const last = state.lastAt ? new Date(state.lastAt).getTime() : 0;
+    const at = new Date(Math.max(Date.now() + 3600e3, last + every));
+    console.log(`\n${f}  ${info.title}  ← ينشر ${at.toISOString()}`);
+    if (args.dry) { done++; continue; }
+    try {
+      const v = await uploadVideo(path.join(DIR, f), {
+        snippet: { title: info.title.slice(0, 100), description: desc.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
+          tags: ['تفسير السعدي', 'تفسير القرآن', 'قرآن', 'shorts', 'تدبر'] },
+        status: { privacyStatus: 'private', publishAt: at.toISOString(), selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } }, false);
+      state.videos[f] = { id: v.id, at: at.toISOString() }; state.lastAt = at.toISOString(); save();
+      console.log('  ✓ رُفع: https://youtu.be/' + v.id); done++;
+    } catch (e) {
+      if (e.quota) { console.log('\n■ انتهت حصة اليوم من Google.'); break; }
+      console.log('  ✗ ' + f + ': ' + (e.status || '') + ' ' + String(e.message || e).replace(/\s+/g, ' ').slice(0, 300));
+    }
+  }
+  console.log(`\nتم في هذا التشغيل: ${done}`);
+}
+
 if (cmd === 'auth') await auth();
 else if (cmd === 'run') await run();
+else if (cmd === 'shorts') await shorts();
 else die('usage: node upload.mjs auth --client client_secret.json  |  node upload.mjs run --videos DIR [--start ISO --every 24] [--max N]');
