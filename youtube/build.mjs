@@ -81,7 +81,9 @@ const parsePage = q => {
 };
 const pg0 = parsePage(q), ayat = { ...pg0.out };
 const partial = new Set([pg0.end, pg0.first].filter(Boolean));   // قد تكون ناقصة
-const pageOf = d => { const b = loadBook('sd' + (PAGE + d)); const nq = b?.find(e => e.q)?.q; return nq ? parsePage(nq) : null; };
+const pgCache = new Map();
+const pageOf = d => { if (pgCache.has(d)) return pgCache.get(d); const r = pageOf0(d); pgCache.set(d, r); return r; };
+const pageOf0 = d => { const b = loadBook('sd' + (PAGE + d)); const nq = b?.find(e => e.q)?.q; return nq ? parsePage(nq) : null; };
 // آية ناقصة تُكمل من الصفحة المجاورة، وآية سُجّلت في الدرس وهي في صفحة مجاورة تُؤخذ منها
 const fillFrom = keys => {
   const prev = pageOf(-1), next = pageOf(1);
@@ -89,7 +91,8 @@ const fillFrom = keys => {
   if (pg0.end && next?.first === pg0.end) { ayat[pg0.end] += ' ' + next.out[pg0.end]; partial.delete(pg0.end); }
   for (const k of keys) {
     if (ayat[k]) continue;
-    for (const pg of [next, pageOf(2), prev]) {
+    // بعض الدروس تمتد عدة صفحات قبل صفحتها أو بعدها
+    for (const pg of [next, prev, ...[2, -2, 3, -3, 4, 5].map(pageOf)]) {
       if (!pg?.out[k]) continue;
       if (pg === next && next.end === k) { const n2 = pageOf(2); ayat[k] = next.out[k] + (n2?.first === k ? ' ' + n2.out[k] : ' …'); }
       else ayat[k] = pg.out[k];
