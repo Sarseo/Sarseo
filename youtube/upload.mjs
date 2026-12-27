@@ -164,6 +164,18 @@ async function run() {
   let thumbOff = !!args['no-thumbs'];
   console.log(`فيديوهات: ${files.length} · مرفوعة كاملة: ${files.length - todo.length} · المتبقي: ${todo.length}`);
 
+  // ما هو مرفوع في القناة أصلاً (بالعنوان نفسه) لا يُرفع ثانيةً، حتى لو ضاع سجل الرفع
+  const onChannel = new Map();
+  if (!args.dry && todo.some(f => !state.videos[f]?.id)) {
+    const up = (await api('GET', 'channels?part=contentDetails&mine=true')).items[0].contentDetails.relatedPlaylists.uploads;
+    for (let tok = ''; tok !== null;) {
+      const r = await api('GET', `playlistItems?part=snippet&maxResults=50&playlistId=${up}${tok ? '&pageToken=' + tok : ''}`);
+      for (const it of r.items) if (!onChannel.has(it.snippet.title)) onChannel.set(it.snippet.title, it.snippet.resourceId.videoId);
+      tok = r.nextPageToken || null;
+    }
+    console.log(`في القناة الآن: ${onChannel.size} فيديو`);
+  }
+
   // --notify all (افتراضي) | first: إشعار المشتركين لأول فيديو في كل تشغيل فقط | none
   const notifyMode = args.notify || 'all'; let sent = 0;
   let done = 0;
@@ -175,6 +187,10 @@ async function run() {
     const s = state.videos[f] || (state.videos[f] = {});
     console.log(`\n${f}  ${info.title}${at ? '  ← ينشر ' + at.toISOString() : ''}`);
     if (args.dry) { done++; continue; }
+    if (!s.id && onChannel.has(info.title.slice(0, 100))) {
+      Object.assign(s, { id: onChannel.get(info.title.slice(0, 100)), caption: true, playlist: true, existing: true }); save();
+      console.log('  = موجود في القناة، لا يُرفع ثانيةً: https://youtu.be/' + s.id);
+    }
     try {
       if (!s.id && !capOnly) {
         const status = at && at > new Date() ? { privacyStatus: 'private', publishAt: at.toISOString() } : { privacyStatus: privacy };
