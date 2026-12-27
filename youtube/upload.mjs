@@ -18,6 +18,7 @@
 //
 //   node upload.mjs shorts --videos /path/videos/shorts --max 3 --every 8
 //       يرفع المقاطع القصيرة، ويجدول نشرها واحداً كل 8 ساعات بعد آخر مقطع مجدول
+//       أو --slots 04:00,09:00,12:00,15:00,18:00,20:00  مواعيد ثابتة يومياً (UTC)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -219,6 +220,8 @@ async function shorts() {
   const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { videos: {}, lastAt: null };
   const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
   const max = +(args.max || 3), every = +(args.every || 8) * 3600e3;
+  // --slots 04:00,09:00,...  مواعيد نشر ثابتة كل يوم بتوقيت UTC (بدل --every)
+  const slots = (args.slots || '').split(',').filter(Boolean).map(x => x.split(':').map(Number)).sort((a, b) => a[0] * 60 + a[1] - b[0] * 60 - b[1]);
   // روابط دروس الصفحات الكاملة المرفوعة (المجلد الأب)
   const LONG = path.join(DIR, '..', 'uploaded.json'), long = fs.existsSync(LONG) ? JSON.parse(fs.readFileSync(LONG, 'utf8')).videos : {};
   const order = f => { const m = f.match(/p(\d+)([a-z]?)-(\d+)/); return (+m[1] * 10 + (m[2] ? m[2].charCodeAt(0) - 96 : 0)) * 100 + +m[3]; };
@@ -231,7 +234,13 @@ async function shorts() {
     const lv = long['saadi-' + f.match(/p\d+[a-z]?/)[0] + '.mp4'];
     if (lv?.id) desc = desc.replace('تفسير الصفحة كاملة على القناة', 'تفسير الصفحة كاملة: https://youtu.be/' + lv.id + '\n');
     const last = state.lastAt ? new Date(state.lastAt).getTime() : 0;
-    const at = new Date(Math.max(Date.now() + 3600e3, last + every));
+    let at = new Date(Math.max(Date.now() + 3600e3, last + every));
+    if (slots.length) {   // أول موعد ثابت (UTC) بعد آخر مقطع مجدول، وبعد ساعة من الآن على الأقل
+      const from = Math.max(Date.now() + 3600e3, last + 60e3), d0 = new Date(from); d0.setUTCHours(0, 0, 0, 0);
+      at = null;
+      for (let day = 0; !at; day++) for (const [h, m] of slots) {
+        const t = d0.getTime() + day * 864e5 + (h * 60 + m) * 60e3; if (t >= from) { at = new Date(t); break; } }
+    }
     console.log(`\n${f}  ${info.title}  ← ينشر ${at.toISOString()}`);
     if (args.dry) { done++; continue; }
     try {
