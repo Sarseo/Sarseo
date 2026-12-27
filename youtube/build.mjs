@@ -43,33 +43,61 @@ const norm = s => String(s).replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,
 
 // ---------- النص: آيات الصفحة وفقرات التفسير ----------
 // كل درس في الملف سطر مستقل: BOOK.<lesson>=[...];
-const tag = 'BOOK.' + LESSON + '=';
-const bookFile = args.book || fs.readdirSync(args.books).filter(f => /^bundle-sd\d+\.js$/.test(f))
-  .map(f => path.join(args.books, f)).find(f => fs.readFileSync(f, 'utf8').includes(tag));
-if (!bookFile) throw new Error(tag + ' not found');
-const src = fs.readFileSync(bookFile, 'utf8'), at = src.indexOf(tag);
-if (at < 0) throw new Error(tag + ' not in ' + bookFile);
-const tail = src.slice(at + tag.length), stop = tail.search(/\n(window\.|[A-Z]+\.)/);
-const book = JSON.parse((stop < 0 ? tail : tail.slice(0, stop)).trim().replace(/;$/, ''));
+const bundles = args.book ? [args.book] : fs.readdirSync(args.books).filter(f => /^bundle-sd\d+\.js$/.test(f)).map(f => path.join(args.books, f));
+const srcCache = new Map(), readSrc = f => srcCache.get(f) ?? (srcCache.set(f, fs.readFileSync(f, 'utf8')), srcCache.get(f));
+const loadBook = id => {
+  const tag = 'BOOK.' + id + '=';
+  for (const f of bundles) { const src = readSrc(f), at = src.indexOf(tag); if (at < 0) continue;
+    const tail = src.slice(at + tag.length), stop = tail.search(/\n(window\.|[A-Z]+\.)/);
+    return JSON.parse((stop < 0 ? tail : tail.slice(0, stop)).trim().replace(/;$/, '')); }
+  return null;
+};
+const book = loadBook(LESSON);
+if (!book) throw new Error('BOOK.' + LESSON + ' not found');
 const qi = book.findIndex(e => e.q && e.q.mp === PAGE);
-if (qi < 0) throw new Error('page ' + PAGE + ' not in ' + bookFile);
+if (qi < 0) throw new Error('page ' + PAGE + ' not in book ' + LESSON);
 const q = book[qi].q;
 const texts = [];
 for (let i = qi + 1; i < book.length && !book[i].q; i++) texts.push(book[i]);
 
-const ayat = {};      // "sura:ayah" → نص عثماني
-let sura = q.s || null;   // رقم السورة إن لم يكن في الصفحة عنوان سورة؛ وإلا 'null' ويُطابق برقم الآية وحده
-{ let buf = '', last = 0;
+// آيات صفحة: "sura:ayah" → نص عثماني. ‎first: أول آية في الصفحة قبل أي عنوان سورة (قد تكون بقية آية من الصفحة السابقة)
+const parsePage = q => {
+  const out = {}; let sura = q.s || (q.sura ? SURA.indexOf(String(q.sura).replace(/^سورة\s*/, '')) + 1 : 0) || null;
+  let buf = '', last = 0, first = null, seenHeader = false;
   for (const l of q.lines) {
-    if (l.h) { sura = l.h; buf = ''; last = 0; continue; }
+    if (l.h) { seenHeader = true; sura = l.h; buf = ''; last = 0; continue; }
     if (!l.t) continue;     // {b:1} سطر البسملة
     buf += ' ' + l.t;
     let m; const re = /^\s*(.*?)\s*۝([٠-٩]+)/s;
-    while ((m = buf.match(re))) { last = fromAr(m[2]); ayat[sura + ':' + last] = m[1].trim(); buf = buf.slice(m[0].length); }
+    while ((m = buf.match(re))) {
+      const n = fromAr(m[2]); if (first === null && !seenHeader) first = sura + ':' + n;
+      out[sura + ':' + n] = m[1].trim(); last = n; buf = buf.slice(m[0].length);
+    }
   }
-  // آية تبدأ في آخر الصفحة وتكمل في التالية: نعرض جزأها الموجود هنا
-  if (buf.trim() && last) ayat[sura + ':' + (last + 1)] = buf.trim() + ' …';
-}
+  // آية تبدأ في آخر الصفحة وتكمل في التالية
+  const end = buf.trim() && last ? sura + ':' + (last + 1) : null;
+  if (end) out[end] = buf.trim();
+  return { out, first, end };
+};
+const pg0 = parsePage(q), ayat = { ...pg0.out };
+const partial = new Set([pg0.end, pg0.first].filter(Boolean));   // قد تكون ناقصة
+const pageOf = d => { const b = loadBook('sd' + (PAGE + d)); const nq = b?.find(e => e.q)?.q; return nq ? parsePage(nq) : null; };
+// آية ناقصة تُكمل من الصفحة المجاورة، وآية سُجّلت في الدرس وهي في صفحة مجاورة تُؤخذ منها
+const fillFrom = keys => {
+  const prev = pageOf(-1), next = pageOf(1);
+  if (pg0.first && prev?.end === pg0.first) { ayat[pg0.first] = prev.out[pg0.first] + ' ' + ayat[pg0.first]; partial.delete(pg0.first); }
+  if (pg0.end && next?.first === pg0.end) { ayat[pg0.end] += ' ' + next.out[pg0.end]; partial.delete(pg0.end); }
+  for (const k of keys) {
+    if (ayat[k]) continue;
+    for (const pg of [next, pageOf(2), prev]) {
+      if (!pg?.out[k]) continue;
+      if (pg === next && next.end === k) { const n2 = pageOf(2); ayat[k] = next.out[k] + (n2?.first === k ? ' ' + n2.out[k] : ' …'); }
+      else ayat[k] = pg.out[k];
+      break;
+    }
+  }
+  for (const k of partial) if (ayat[k] && !ayat[k].endsWith(' …') && k === pg0.end) ayat[k] += ' …';
+};
 
 // الفقرات بالترتيب؛ والمطابقة تتقدّم ولا ترجع، فالفقرة المكررة لا تُخلط
 const paras = texts.flatMap(t => t.t.split('\n')).map(s => s.trim()).filter(s => s && !s.startsWith('•'));
@@ -107,7 +135,10 @@ marks.forEach((m, i) => {
   if (m[1] > 0) { cur = [m[1], m[2]]; segs.push({ st, en, kind: 'ayah', s: m[1], a: m[2], text: ayat[m[1] + ':' + m[2]] || ayat['null:' + m[2]] || '' }); }
   else segs.push({ st, en, kind: 'tafsir', s: cur?.[0], a: cur?.[1], text: findPara(m[3]) });
 });
+fillFrom(segs.filter(g => g.kind === 'ayah').map(g => g.s + ':' + g.a));
+for (const g of segs) if (g.kind === 'ayah') g.text = ayat[g.s + ':' + g.a] || ayat['null:' + g.a] || g.text;
 const noText = segs.filter(s => s.kind === 'ayah' && !s.text).map(s => s.s + ':' + s.a);
+if (process.env.DUMP_SEGS) { console.log(JSON.stringify(segs.filter(g => g.kind === 'ayah').map(g => [g.s + ':' + g.a, g.text]), null, 1)); process.exit(0); }
 if (noText.length) throw new Error('ayah text missing: ' + noText.join(' '));
 const suras = [...new Set(segs.filter(s => s.kind === 'ayah').map(s => s.s))];
 const ayRange = s => { const a = segs.filter(x => x.kind === 'ayah' && x.s === s).map(x => x.a); return [Math.min(...a), Math.max(...a)]; };
