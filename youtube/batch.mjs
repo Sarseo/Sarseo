@@ -5,6 +5,7 @@
 //                  --blobs /mnt/HC_Volume_107402272/data/blobs \
 //                  --books <مجلد التطبيق الذي فيه bundle-sd*.js> \
 //                  --fonts ./fonts --out ./videos [--from 1 --to 604] [--only sd1,sd106b]
+//                  [--align base]   مطابقة النص مع الصوت آلياً (يحتاج faster-whisper؛ انظر align.py)
 //                  [--mode video|thumb|shorts]   thumb: صور مصغّرة saadi-pNNN.jpg · shorts: مقاطع قصيرة في OUT/shorts
 //
 // يحتاج: node 22 مع playwright و chromium، و ffmpeg، و sqlite3.
@@ -22,6 +23,7 @@ for (const k of ['db', 'blobs', 'books', 'fonts', 'out']) if (!args[k]) { consol
 const FROM = +(args.from || 1), TO = +(args.to || 604), ONLY = args.only ? new Set(args.only.split(',')) : null;
 const OUT = path.resolve(args.out), BUILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'build.mjs');
 fs.mkdirSync(path.join(OUT, 'records'), { recursive: true });
+const VPY = path.join(path.dirname(BUILD), '.venv', 'bin', 'python'), PY = fs.existsSync(VPY) ? VPY : 'python3';
 
 // السجلات من جدول docs: نختار العمود الذي يحمل JSON فيه parts، أيًّا كان اسمه
 const rows = JSON.parse(execFileSync('sqlite3', ['-json', '-readonly', args.db, "select * from docs where coll='audio'"], { maxBuffer: 1 << 30 }).toString() || '[]');
@@ -52,8 +54,21 @@ for (const r of todo) {
   const work = path.join(OUT, (MODE === 'video' ? 'work-' : MODE + '-work-') + r.id);
   const t0 = Date.now();
   try {
+    // --align: مطابقة النص مع الصوت آلياً (align.py) قبل الصنع؛ النتيجة تُحفظ في OUT/align وتُستعمل لكل الأنواع
+    let alignArgs = [];
+    if (args.align && MODE !== 'thumb') {
+      const af = path.join(OUT, 'align', r.id + '.json');
+      if (!fs.existsSync(af)) {
+        fs.mkdirSync(path.dirname(af), { recursive: true });
+        const dw = path.join(OUT, 'align-work-' + MODE + '-' + r.id);
+        execFileSync('node', [BUILD, '--lesson', r.id, '--record', recFile, '--blobs', args.blobs, '--books', args.books, '--fonts', args.fonts, '--out', dw, '--mode', 'dump'], { stdio: ['ignore', 'pipe', 'inherit'] });
+        execFileSync('nice', ['-n', '15', PY, path.join(path.dirname(BUILD), 'align.py'), path.join(dw, 'dump.json'), af + '.tmp', '--model', args.align === 'true' || args.align === undefined ? 'base' : args.align], { stdio: ['ignore', 'pipe', 'inherit'] });
+        fs.renameSync(af + '.tmp', af); fs.rmSync(dw, { recursive: true, force: true });
+      }
+      alignArgs = ['--align', af];
+    }
     execFileSync('node', [BUILD, '--lesson', r.id, '--record', recFile, '--blobs', args.blobs, '--books', args.books,
-      '--fonts', args.fonts, '--out', work, '--mode', MODE, ...(args.link ? ['--link', args.link] : []),
+      '--fonts', args.fonts, '--out', work, '--mode', MODE, ...alignArgs, ...(args.link ? ['--link', args.link] : []),
       ...(args.logo ? ['--logo', path.resolve(args.logo), '--logo-pos', args['logo-pos'] || 'tr'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     if (MODE === 'thumb') fs.renameSync(path.join(work, name(r.id) + '.jpg'), final);
     else if (MODE === 'shorts') {

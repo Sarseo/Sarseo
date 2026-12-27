@@ -3,3 +3,4 @@ client_secret*.json
 youtube-token.json
 fonts/
 node_modules/
+.venv/

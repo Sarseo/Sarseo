@@ -132,12 +132,37 @@ fs.writeFileSync(path.join(OUT, 'parts.txt'), partFiles.map(f => `file '${path.r
 if (MODE !== 'thumb') execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'parts.txt'),
   '-vn', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', AUDIO]);
 marks.sort((a, b) => a[0] - b[0]);
+// --mode dump: ما يحتاجه align.py لمطابقة النص مع الصوت
+if (MODE === 'dump') {
+  fs.writeFileSync(path.join(OUT, 'dump.json'), JSON.stringify({ lesson: LESSON, dur, audio: AUDIO, paras,
+    ayat: marks.filter(m => m[1] > 0).map(m => [m[0], m[1], m[2]]), taps: marks.filter(m => !(m[1] > 0)).map(m => m[0]) }));
+  console.log(JSON.stringify({ dump: path.join(OUT, 'dump.json'), paras: paras.length })); process.exit(0);
+}
 let cur = null; const segs = [];
-marks.forEach((m, i) => {
+// --align ملف من align.py: بدايات الفقرات من مطابقة النص مع الصوت، بدل تسميات النقرات (قد تتأخر فقرة)
+const ALIGN = args.align ? JSON.parse(fs.readFileSync(args.align, 'utf8')) : null;
+if (ALIGN) {
+  const ev = [...marks.filter(m => m[1] > 0).map(m => ({ st: m[0], kind: 'ayah', s: m[1], a: m[2] })),
+    ...ALIGN.paras.map(p => ({ st: p.st, kind: 'tafsir', text: paras[p.i], wt: p.wt }))]
+    .sort((a, b) => a.st - b.st || (a.kind === 'ayah' ? -1 : 1));
+  ev.forEach((e, i) => {
+    e.en = i + 1 < ev.length ? ev[i + 1].st : dur;
+    if (e.kind === 'ayah') { cur = [e.s, e.a]; e.text = ayat[e.s + ':' + e.a] || ayat['null:' + e.a] || ''; }
+    else { e.s = cur?.[0]; e.a = cur?.[1]; }
+    if (e.en - e.st > 0.05) segs.push(e);
+  });
+} else marks.forEach((m, i) => {
   const st = m[0], en = i + 1 < marks.length ? marks[i + 1][0] : dur;
   if (m[1] > 0) { cur = [m[1], m[2]]; segs.push({ st, en, kind: 'ayah', s: m[1], a: m[2], text: ayat[m[1] + ':' + m[2]] || ayat['null:' + m[2]] || '' }); }
   else segs.push({ st, en, kind: 'tafsir', s: cur?.[0], a: cur?.[1], text: findPara(m[3]) });
 });
+// بداية كل جزء من فقرة مقسومة: من أوقات الكلمات إن وُجدت، وإلا بنسبة الطول
+const partTimes = (g, parts, idx) => {
+  const n = g.text.split(/\s+/).length, ok = g.wt && g.wt.length === n;
+  const tot = parts.reduce((a, x) => a + x.length, 0) || 1; let t = g.st;
+  return parts.map((x, k) => { const st = k === 0 ? g.st : ok ? Math.min(Math.max(g.wt[idx[k]], g.st), g.en) : t; t += (g.en - g.st) * x.length / tot; return st; })
+    .map((st, k, all) => [st, k + 1 < all.length ? Math.max(all[k + 1], st) : g.en]);
+};
 fillFrom(segs.filter(g => g.kind === 'ayah').map(g => g.s + ':' + g.a));
 for (const g of segs) if (g.kind === 'ayah') g.text = ayat[g.s + ':' + g.a] || ayat['null:' + g.a] || g.text;
 const noText = segs.filter(s => s.kind === 'ayah' && !s.text).map(s => s.s + ':' + s.a);
@@ -238,9 +263,9 @@ if (MODE === 'shorts') {
   await setContent(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>${FONT_CSS}
 body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2a2418;position:relative;background:radial-gradient(900px 1300px at 50% 40%,#fffdf6,#f1e7cf)}
 .fr{position:absolute;inset:26px;border:2px solid #d8c48f;border-radius:30px}
-.logo{position:absolute;top:70px;left:80px;height:120px}
-.hd{position:absolute;top:92px;right:90px;font-size:40px;color:#7a5a1c}.hd b{color:#0B6E5F;display:block;font-size:52px}
-#m{position:absolute;top:290px;bottom:470px;right:90px;left:90px;display:flex;flex-direction:column;justify-content:center;text-align:center}#m>*{flex-shrink:0}
+.logo{position:absolute;top:190px;left:80px;height:120px}
+.hd{position:absolute;top:210px;right:90px;font-size:40px;color:#7a5a1c}.hd b{color:#0B6E5F;display:block;font-size:52px}
+#m{position:absolute;top:390px;bottom:470px;right:175px;left:70px;display:flex;flex-direction:column;justify-content:center;text-align:center}#m>*{flex-shrink:0}
 .ay{font-family:Hafs;font-size:var(--af,80px);line-height:1.9;color:#1d1a12}.ay .n{color:#0B6E5F}
 .ays{font-family:Hafs;font-size:var(--af,44px);line-height:1.8;color:#5b4c2c;border-bottom:2px solid #e3d3a8;padding-bottom:22px;margin-bottom:30px;max-height:520px;overflow:hidden}
 .tg{font-size:36px;color:#9a6e14;margin-bottom:14px}
@@ -274,16 +299,16 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
     for (const a of G.ay) { await put(head, `<div class="ay">${ayHtml}</div>`); await shot(a.en - a.st); }
     for (const t of G.taf) {
       // الفقرة الطويلة تُقسم على عدة شاشات عند علامات الترقيم، والمدة بنسبة الطول
-      const w = t.text.split(/\s+/), parts = []; let i0 = 0;
+      const w = t.text.split(/\s+/), parts = [], idx = []; let i0 = 0;
       const mk = x => `<div class="ays">${ayHtml}</div><div class="tx">${quoteMark(x)}</div>`;
       while (i0 < w.length) {
         let lo = i0 + 1, hi = w.length;
         while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (await put(head, mk(w.slice(i0, mid).join(' ')))) lo = mid; else hi = mid - 1; }
         let e = lo; if (e < w.length) for (let q = e - 1; q >= i0 + Math.ceil((e - i0) / 2); q--) if (/[.،؛:!؟]$/.test(w[q])) { e = q + 1; break; }
-        parts.push(w.slice(i0, e).join(' ')); i0 = e;
+        parts.push(w.slice(i0, e).join(' ')); idx.push(i0); i0 = e;
       }
-      const tot = parts.reduce((n, x) => n + x.length, 0) || 1;
-      for (const x of parts) { await put(head, mk(x)); await shot((t.en - t.st) * x.length / tot); }
+      const tm = partTimes(t, parts, idx);
+      for (let k = 0; k < parts.length; k++) if (tm[k][1] - tm[k][0] > 0.05) { await put(head, mk(parts[k])); await shot(tm[k][1] - tm[k][0]); }
     }
     const name = `short-${LESSON_TAG}-${String(++k).padStart(2, '0')}`;
     fs.writeFileSync(path.join(dir, 'f.txt'), fr.map(([f, x]) => `file '${f}'\nduration ${x.toFixed(3)}`).join('\n') + `\nfile '${fr.at(-1)[0]}'\n`);
@@ -334,17 +359,17 @@ const MIN_FS = +(process.env.MIN_FS || 42);
     // مواضع القطع المفضّلة: بعد علامة ترقيم، وخارج ﴿﴾
     const ok = []; let q = 0;
     w.forEach((x, i) => { q += (x.match(/﴿/g) || []).length - (x.match(/﴾/g) || []).length; ok[i] = q <= 0 && /[.،؛:!؟]$/.test(x); });
-    const parts = []; let i0 = 0;
+    const parts = [], idx = []; let i0 = 0;
     while (i0 < w.length) {
       let lo = i0 + 1, hi = w.length;           // أكبر عدد كلمات يتسع
       while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (await fits(w.slice(i0, mid).join(' '), g.a)) lo = mid; else hi = mid - 1; }
       let end = lo;
       if (end < w.length) { for (let k = end - 1; k >= i0 + Math.ceil((end - i0) * 0.5); k--) if (ok[k]) { end = k + 1; break; } }
-      parts.push(w.slice(i0, end).join(' ')); i0 = end;
+      parts.push(w.slice(i0, end).join(' ')); idx.push(i0); i0 = end;
     }
-    const tot = parts.reduce((n, x) => n + x.length, 0); let t = g.st;
-    parts.forEach((x, k) => { const d = (g.en - g.st) * x.length / tot;
-      out.push({ ...g, st: t, en: k === parts.length - 1 ? g.en : t + d, text: x, part: [k + 1, parts.length] }); t += d; });
+    const tm = partTimes(g, parts, idx);
+    parts.forEach((x, k) => { if (tm[k][1] - tm[k][0] > 0.05 || parts.length === 1)
+      out.push({ ...g, st: tm[k][0], en: tm[k][1], text: x, wt: null, part: [k + 1, parts.length] }); });
   }
   segs.splice(0, segs.length, ...out);
 }
@@ -409,6 +434,11 @@ for (const g of segs) {
   const words = t.split(' '), chunks = []; let c = [];
   for (const w of words) { c.push(w); if (c.join(' ').length > 70 || /[.،؛:]$/.test(w) && c.join(' ').length > 40) { chunks.push(c.join(' ')); c = []; } }
   if (c.length) chunks.push(c.join(' '));
+  if (g.kind === 'tafsir' && g.wt && g.wt.length === words.length) {      // أوقات الكلمات من المطابقة
+    let k = 0; const sts = chunks.map(x => { const v = k === 0 ? g.st : Math.min(Math.max(g.wt[k], g.st), g.en); k += x.split(' ').length; return v; });
+    chunks.forEach((x, j) => { const en = j + 1 < sts.length ? Math.max(sts[j + 1], sts[j]) : g.en; if (en - sts[j] > 0.05) cues.push([sts[j], en, x]); });
+    continue;
+  }
   const total = chunks.reduce((a, x) => a + x.length, 0); let st = g.st;
   for (const x of chunks) { const en = st + (g.en - g.st) * x.length / total; cues.push([st, en, x]); st = en; }
 }
