@@ -139,6 +139,11 @@ fillFrom(segs.filter(g => g.kind === 'ayah').map(g => g.s + ':' + g.a));
 for (const g of segs) if (g.kind === 'ayah') g.text = ayat[g.s + ':' + g.a] || ayat['null:' + g.a] || g.text;
 const noText = segs.filter(s => s.kind === 'ayah' && !s.text).map(s => s.s + ':' + s.a);
 if (process.env.DUMP_SEGS) { console.log(JSON.stringify(segs.filter(g => g.kind === 'ayah').map(g => [g.s + ':' + g.a, g.text]), null, 1)); process.exit(0); }
+if (noText.length && process.env.DEBUG_PAGES) {
+  for (const d of [-1, 0, 1, 2]) { const id = 'sd' + (PAGE + d), b = loadBook(id), nq = b?.find(e => e.q)?.q;
+    console.log(id, nq ? `mp=${nq.mp} sura=${nq.sura} headers=${nq.lines.filter(l => l.h).map(l => l.h)} ayat=${Object.keys(parsePage(nq).out).join(' ')}` : 'NOT FOUND'); }
+  console.log('marks:', segs.filter(g => g.kind === 'ayah').map(g => g.s + ':' + g.a).join(' '));
+}
 if (noText.length) throw new Error('ayah text missing: ' + noText.join(' '));
 const suras = [...new Set(segs.filter(s => s.kind === 'ayah').map(s => s.s))];
 const ayRange = s => { const a = segs.filter(x => x.kind === 'ayah' && x.s === s).map(x => x.a); return [Math.min(...a), Math.max(...a)]; };
