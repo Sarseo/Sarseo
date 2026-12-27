@@ -288,7 +288,9 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
   }, [h, m]);
   const made = []; let k = 0;
   for (const G of groups) {
-    const st = G.ay[0].st, en = (G.taf.at(-1) || G.ay.at(-1)).en, d = en - st;
+    // المقطع يبدأ من الشرح: صوت التلاوة (تسجيل قارئ) لا يدخل المقطع القصير، والآية تبقى مكتوبة
+    if (!G.taf.length) continue;
+    const st = G.taf[0].st, en = G.taf.at(-1).en, d = en - st;
     if (!G.taf.length || d < MIND || d > MAXD || G.ay.some(a => !a.text)) continue;
     const s0 = G.ay[0].s, a0 = G.ay[0].a, a1 = G.ay.at(-1).a;
     const ayLbl = a0 === a1 ? 'الآية ' + ar(a0) : (a1 - a0 === 1 ? 'الآيتان ' : 'الآيات ') + ar(a0) + '–' + ar(a1);
@@ -296,7 +298,6 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
     const ayHtml = G.ay.map(a => `${esc(a.text)} <span class="n">۝${ar(a.a)}</span>`).join(' ');
     const dir = path.join(OUT, 'sf' + k); fs.mkdirSync(dir, { recursive: true });
     const fr = []; const shot = async (dur) => { const f = path.join(dir, fr.length + '.png'); await pg.screenshot({ path: f }); fr.push([f, dur]); };
-    for (const a of G.ay) { await put(head, `<div class="ay">${ayHtml}</div>`); await shot(a.en - a.st); }
     for (const t of G.taf) {
       // الفقرة الطويلة تُقسم على عدة شاشات عند علامات الترقيم، والمدة بنسبة الطول
       const w = t.text.split(/\s+/), parts = [], idx = []; let i0 = 0;
