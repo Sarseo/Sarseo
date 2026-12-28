@@ -274,7 +274,25 @@ async function shorts() {
   console.log(`\nتم في هذا التشغيل: ${done}`);
 }
 
-if (cmd === 'auth') await auth();
+// فيديو واحد أيّاً كان: يعرض اسم القناة وينتظر الموافقة ثم يرفع
+//   node upload.mjs one --file v.mp4 --title "..." --desc-file d.txt [--privacy public] [--tags a,b]
+async function one() {
+  const file = args.file || die('missing --file'), title = args.title || die('missing --title');
+  const desc = args['desc-file'] ? fs.readFileSync(args['desc-file'], 'utf8').trim() : (args.desc || '');
+  const ch = (await api('GET', 'channels?part=snippet&mine=true')).items[0];
+  console.log(`القناة: ${ch.snippet.title}\nالملف: ${file} (${(fs.statSync(file).size / 1e6).toFixed(1)} MB)\nالعنوان: ${title}\nالظهور: ${args.privacy || 'public'}\n`);
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const ok = (await rl.question('أرفع على هذه القناة؟ اكتب yes: ')).trim().toLowerCase(); rl.close();
+  if (ok !== 'yes') die('أُلغي.');
+  const v = await uploadVideo(file, {
+    snippet: { title: title.slice(0, 100), description: desc.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
+      tags: args.tags ? String(args.tags).split(',') : [] },
+    status: { privacyStatus: args.privacy || 'public', selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } });
+  console.log('✓ رُفع: https://youtu.be/' + v.id);
+}
+
+if (cmd === 'one') await one();
+else if (cmd === 'auth') await auth();
 else if (cmd === 'run') await run();
 else if (cmd === 'shorts') await shorts();
 else die('usage: node upload.mjs auth --client client_secret.json  |  node upload.mjs run --videos DIR [--start ISO --every 24] [--max N]');
