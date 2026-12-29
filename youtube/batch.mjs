@@ -48,7 +48,7 @@ let ok = 0, skip = 0, fail = 0;
 for (const r of todo) {
   const final = MODE === 'thumb' ? path.join(OUT, name(r.id) + '.jpg')
     : MODE === 'shorts' ? path.join(SHORTS, '.done-' + r.id) : path.join(OUT, name(r.id) + '.mp4');
-  if (fs.existsSync(final)) { skip++; continue; }
+  if (fs.existsSync(final) && (MODE !== 'thumb' || fs.existsSync(final.replace(/\.jpg$/, '.title')))) { skip++; continue; }
   const recFile = path.join(OUT, 'records', r.id + '.json');
   fs.writeFileSync(recFile, JSON.stringify(r.data));
   const work = path.join(OUT, (MODE === 'video' ? 'work-' : MODE + '-work-') + r.id);
@@ -70,7 +70,7 @@ for (const r of todo) {
     execFileSync('node', [BUILD, '--lesson', r.id, '--record', recFile, '--blobs', args.blobs, '--books', args.books,
       '--fonts', args.fonts, '--out', work, '--mode', MODE, ...alignArgs, ...(args.link ? ['--link', args.link] : []),
       ...(args.logo ? ['--logo', path.resolve(args.logo), '--logo-pos', args['logo-pos'] || 'tr'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
-    if (MODE === 'thumb') fs.renameSync(path.join(work, name(r.id) + '.jpg'), final);
+    if (MODE === 'thumb') { fs.renameSync(path.join(work, name(r.id) + '.title'), final.replace(/\.jpg$/, '.title')); fs.renameSync(path.join(work, name(r.id) + '.jpg'), final); }
     else if (MODE === 'shorts') {
       for (const f of fs.readdirSync(work).filter(f => /^short-.*\.(mp4|txt|json)$/.test(f))) fs.renameSync(path.join(work, f), path.join(SHORTS, f));
       fs.writeFileSync(final, '');

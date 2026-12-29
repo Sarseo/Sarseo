@@ -277,6 +277,8 @@ ${LOGO ? `<img class="lg" src="file://${LOGO}">` : ''}</div></body></html>`);
     const ay = document.querySelector('.ay'); let a = 48; while (ay.scrollWidth > ay.clientWidth + 1 && a > 28) { a -= 2; ay.style.fontSize = a + 'px'; }
     const b = document.querySelector('.st b'); if (b.textContent.length > 2) b.style.fontSize = '70px'; });
   await pg.screenshot({ path: path.join(OUT, `saadi-${LESSON_TAG}.jpg`), type: 'jpeg', quality: 88 });
+  // عنوان الفيديو بجانب الصورة، ليجد upload.mjs thumbs الفيديو المقابل في القناة
+  fs.writeFileSync(path.join(OUT, `saadi-${LESSON_TAG}.title`), `تفسير السعدي | ${rangeOf()} | صفحة ${ar(PAGE)}`);
   await b.close(); console.log(JSON.stringify({ thumb: `saadi-${LESSON_TAG}.jpg` })); process.exit(0);
 }
 

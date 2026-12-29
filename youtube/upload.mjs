@@ -291,7 +291,43 @@ async function one() {
   console.log('✓ رُفع: https://youtu.be/' + v.id);
 }
 
+// ---------------------------------------------------------------- صور العرض لكل ما في القناة
+//   node upload.mjs thumbs --videos DIR   يستبدل صورة العرض فقط (بمطابقة العنوان)؛ لا يرفع ولا يحذف فيديو
+async function thumbs() {
+  const DIR = path.resolve(args.videos || die('missing --videos'));
+  const STATE = path.join(DIR, 'uploaded.json');
+  const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { videos: {}, playlists: {} };
+  const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
+  const onChannel = new Map();
+  const up = (await api('GET', 'channels?part=contentDetails&mine=true')).items[0].contentDetails.relatedPlaylists.uploads;
+  for (let tok = ''; tok !== null;) {
+    const r = await api('GET', `playlistItems?part=snippet&maxResults=50&playlistId=${up}${tok ? '&pageToken=' + tok : ''}`);
+    for (const it of r.items) if (!onChannel.has(it.snippet.title)) onChannel.set(it.snippet.title, it.snippet.resourceId.videoId);
+    tok = r.nextPageToken || null;
+  }
+  const list = fs.readdirSync(DIR).filter(f => /^saadi-p\d+[a-z]?\.title$/.test(f)).sort();
+  let done = 0, had = 0, miss = 0, err = 0;
+  for (const t of list) {
+    const base = t.replace(/\.title$/, ''), jpg = path.join(DIR, base + '.jpg'), key = base + '.mp4';
+    if (!fs.existsSync(jpg)) continue;
+    const s = state.videos[key], id = s?.id || onChannel.get(fs.readFileSync(path.join(DIR, t), 'utf8').trim().slice(0, 100));
+    if (!id) { miss++; continue; }
+    if (s?.thumb) { had++; continue; }
+    if (args.dry) { console.log(base + ' → https://youtu.be/' + id); done++; continue; }
+    try {
+      await setThumb(id, jpg);
+      state.videos[key] = s?.id ? { ...s, thumb: true } : { id, caption: true, playlist: true, existing: true, thumb: true }; save();
+      console.log('✓ ' + base + '  https://youtu.be/' + id); done++;
+    } catch (e) {
+      if (e.quota) { console.log('■ انتهت حصة اليوم. شغّل الأمر نفسه غداً فيكمل من هنا.'); break; }
+      console.log('✗ ' + base + ': ' + String(e.message).slice(0, 150)); err++;
+    }
+  }
+  console.log(`\nفي القناة: ${onChannel.size} · صور وُضعت الآن: ${done} · موضوعة سابقاً: ${had} · ليست في القناة بعد: ${miss} · أخطاء: ${err}`);
+}
+
 if (cmd === 'one') await one();
+else if (cmd === 'thumbs') await thumbs();
 else if (cmd === 'auth') await auth();
 else if (cmd === 'run') await run();
 else if (cmd === 'shorts') await shorts();
