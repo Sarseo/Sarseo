@@ -62,7 +62,7 @@ for (const r of todo) {
         fs.mkdirSync(path.dirname(af), { recursive: true });
         const dw = path.join(OUT, 'align-work-' + MODE + '-' + r.id);
         execFileSync('node', [BUILD, '--lesson', r.id, '--record', recFile, '--blobs', args.blobs, '--books', args.books, '--fonts', args.fonts, '--out', dw, '--mode', 'dump'], { stdio: ['ignore', 'pipe', 'inherit'] });
-        execFileSync('nice', ['-n', '15', PY, path.join(path.dirname(BUILD), 'align.py'), path.join(dw, 'dump.json'), af + '.tmp', '--model', args.align === 'true' || args.align === undefined ? 'base' : args.align], { stdio: ['ignore', 'pipe', 'inherit'] });
+        execFileSync('flock', [path.join(OUT, 'align', '.lock'), 'nice', '-n', '15', PY, path.join(path.dirname(BUILD), 'align.py'), path.join(dw, 'dump.json'), af + '.tmp', '--model', args.align === 'true' || args.align === undefined ? 'base' : args.align], { stdio: ['ignore', 'pipe', 'inherit'] });
         fs.renameSync(af + '.tmp', af); fs.rmSync(dw, { recursive: true, force: true });
       }
       alignArgs = ['--align', af];
@@ -78,7 +78,7 @@ for (const r of todo) {
     fs.rmSync(work, { recursive: true, force: true });
     ok++; console.log(`✓ ${r.id}  ${Math.round((Date.now() - t0) / 1000)}s`);
   } catch (e) {
-    fail++; console.log(`✗ ${r.id}  ${e.message.split('\n')[0]}`);
+    fail++; console.log(`✗ ${r.id}  ${e.signal ? '[' + e.signal + '] ' : ''}${String(e.message).split('\n')[0].slice(0, 200)}`);
     fs.appendFileSync(path.join(OUT, 'failed.txt'), r.id + '\n');
   }
 }
