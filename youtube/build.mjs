@@ -232,6 +232,9 @@ const SKY = (() => { const mn = (x, w, h) => `<path d="M${x} 720V${720 - h}h${w}
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMax slice"><g fill="none" stroke="#3f9f7c" stroke-width="2.2" stroke-linejoin="round">
 ${mn(318, 60, 300)}${mn(880, 64, 360)}${mn(1120, 50, 220)}${dome(160, 108, 600, 1)}${dome(640, 74, 640)}${dome(1010, 60, 650)}
 <path d="M0 600h1280M0 640h1280M40 600v120M280 600v120M560 640v80M740 640v80"/>${arcs(60, 5, 44, 716)}${arcs(420, 3, 44, 716)}${arcs(760, 2, 44, 716)}${arcs(960, 3, 44, 716)}${arcs(1190, 2, 44, 716)}</g></svg>`; })();
+// خلفية مسجد واقعية إن وُجدت: assets/bg-thumb.jpg (16:9) و assets/bg-short.jpg (9:16)؛ وإلا فالرسم الخطي
+const bgFile = n => { const f = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets', n); return fs.existsSync(f) ? f : null; };
+const BG_T = bgFile('bg-thumb.jpg'), BG_S = bgFile('bg-short.jpg');
 const SKYURL = `url("data:image/svg+xml,${encodeURIComponent(SKY)}")`;
 const STAR = (c, w = 5) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><g fill="none" stroke="${c}" stroke-width="${w}"><rect x="34" y="34" width="132" height="132"/><rect x="34" y="34" width="132" height="132" transform="rotate(45 100 100)"/></g></svg>`;
 const LIGHT_BG = 'background:radial-gradient(520px 300px at 22% 62%,#ffffffd9,transparent 70%),radial-gradient(620px 320px at 78% 70%,#ffffffcc,transparent 70%),radial-gradient(900px 500px at 50% 20%,#f4faf5,transparent 75%),linear-gradient(180deg,#e9f3ec 0,#dcebe1 55%,#cfe3d6 100%)';
@@ -248,8 +251,8 @@ if (MODE === 'thumb') {
   const ayT = segs.filter(g => g.kind === 'ayah' && g.text).slice(0, 6).map(g => `${esc(g.text)} ${ar(g.a)}`).join(' ').split(' ').map((w, i, all) => i < 22 ? w : i === 22 && all.length > 22 ? '…' : '').join(' ').trim();
   await setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${FONT_CSS}
 html{overflow:hidden}body{width:1280px;height:720px;overflow:hidden;position:relative;color:#1b7a5c;${LIGHT_BG}}
-.sk{position:absolute;inset:0;background:${SKYURL} center bottom/cover;opacity:.34}
-.fog{position:absolute;inset:0;background:radial-gradient(760px 300px at 50% 46%,#ffffffe6,#ffffff99 55%,transparent 80%),linear-gradient(180deg,transparent 60%,#ffffffb3 100%)}
+.sk{position:absolute;inset:0;${BG_T ? `background:url(file://${BG_T}) center bottom/cover` : `background:${SKYURL} center bottom/cover;opacity:.34`}}
+.fog{position:absolute;inset:0;background:${BG_T ? 'linear-gradient(180deg,#f3f9f4f2 0,#f3f9f4e6 52%,#f3f9f480 74%,#f3f9f426 100%)' : 'radial-gradient(760px 300px at 50% 46%,#ffffffe6,#ffffff99 55%,transparent 80%),linear-gradient(180deg,transparent 60%,#ffffffb3 100%)'}}
 .s{position:absolute;inset:0;direction:rtl}
 .st{position:absolute;top:44px;left:150px;width:270px;height:270px}.st svg{position:absolute;inset:0}
 .st div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Kufi;font-weight:700}
@@ -301,7 +304,7 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
 .tx q{quotes:none;color:#0B6E5F;font-weight:700}
 .ft{position:absolute;bottom:400px;right:90px;left:90px;text-align:center;font-size:34px;color:#9a8a66}
 .cv{position:absolute;inset:0;z-index:9;display:none;direction:rtl;color:#1b7a5c;${LIGHT_BG}}
-.cv.on{display:block}.cv .pt{position:absolute;inset:0;background:${SKYURL} center bottom/auto 720px no-repeat,linear-gradient(180deg,transparent 70%,#ffffff99);opacity:.34;bottom:330px}
+.cv.on{display:block}.cv .pt{position:absolute;inset:0;${BG_S ? `background:linear-gradient(180deg,#f3f9f4f2 0,#f3f9f4e0 58%,#f3f9f44d 78%,#f3f9f400 100%),url(file://${BG_S}) center bottom/cover` : `background:${SKYURL} center bottom/auto 720px no-repeat,linear-gradient(180deg,transparent 70%,#ffffff99);opacity:.34;bottom:330px`}}
 .cv .st{position:absolute;top:186px;left:0;right:105px;margin:auto;width:250px;height:250px}.cv .st svg{position:absolute;inset:0}
 .cv .st img{position:absolute;inset:52px;width:146px;height:146px;object-fit:contain;filter:invert(34%) sepia(40%) saturate(900%) hue-rotate(115deg) brightness(.85)}
 .cv .tag{position:absolute;top:452px;right:175px;left:70px;text-align:center;font-family:Kufi;font-weight:700;font-size:50px;color:#a8874a;line-height:1.3}
