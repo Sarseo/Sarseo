@@ -21,8 +21,11 @@ def main():
     audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
     from faster_whisper import WhisperModel
     m = WhisperModel(model, device='cpu', compute_type='int8', cpu_threads=int(__import__('os').environ.get('ASR_THREADS', '2')))
-    segs, _ = m.transcribe(audio, language='ar', word_timestamps=True, condition_on_previous_text=False)
-    hyp = [(x.start, norm(x.word)) for s in segs for x in s.words]
+    # على مقاطع من 4 دقائق: الدرس الطويل دفعة واحدة يستهلك ذاكرة أكثر مما في الخادم
+    hyp, CH = [], 240 * 16000
+    for o in range(0, len(audio), CH):
+        segs, _ = m.transcribe(audio[o:o + CH], language='ar', word_timestamps=True, condition_on_previous_text=False)
+        hyp += [(x.start + o / 16000, norm(x.word)) for s in segs for x in s.words]
     hyp = [(t, w) for t, w in hyp if w]
 
     ref = []                                  # (فقرة، ترتيب الكلمة فيها، الكلمة)
