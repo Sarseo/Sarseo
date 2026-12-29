@@ -15,6 +15,7 @@
 // books  : مجلد ملفات bundle-sd*.js (أو --book ملف واحد)
 
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -218,7 +219,14 @@ const LESSON_TAG = LESSON.replace(/^sd(\d+)/, (_, n) => 'p' + n.padStart(3, '0')
 const rangeOf = () => suras.map(s => { const [a, b] = ayRange(s); return 'سورة ' + SURA[s - 1] + ' (' + (a === b ? ar(a) : ar(a) + '–' + ar(b)) + ')'; }).join(' و');
 const FONT_CSS = `@font-face{font-family:Amiri;src:url(${fontUrl('f0.woff2')})}
 @font-face{font-family:Amiri;font-weight:700;src:url(${fontUrl('f3.woff2')})}
-@font-face{font-family:Hafs;src:url(${fontUrl('uthmanic-hafs.ttf')})}*{box-sizing:border-box;margin:0}`;
+@font-face{font-family:Hafs;src:url(${fontUrl('uthmanic-hafs.ttf')})}
+@font-face{font-family:Cairo;font-weight:900;src:url(file://${path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets/fonts/cairo-900.woff2')})}
+@font-face{font-family:Kufi;font-weight:700;src:url(file://${path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets/fonts/reemkufi-700.woff2')})}*{box-sizing:border-box;margin:0}`;
+// جملة تحفّز على الفتح: سطران، الثاني بالذهبي. تتبدل بحسب رقم الصفحة فلا تتكرر متجاورة
+const HOOKS = [['هل فهمت', 'ما تقرأ؟'], ['آيات تقرؤها..', 'فهل تدبّرتها؟'], ['ما معنى', 'هذه الآيات؟'], ['قف مع', 'هذه الآيات'], ['لا تقرأها', 'دون أن تفهمها'],
+  ['دقائق تفهم بها', 'صفحة كاملة'], ['ماذا يقول الله', 'لك هنا؟'], ['معانٍ تمرّ عليها', 'ولا تنتبه لها'], ['افهم القرآن', 'صفحةً صفحة'], ['تدبّر', 'قبل أن تحفظ']];
+const HOOKS_S = ['ما معنى هذه الآية؟', 'هل تعرف تفسيرها؟', 'تحفظها.. فهل تفهمها؟', 'قف مع هذه الآية', 'معنى لا تنتبه له', 'تدبّرها في دقيقة'];
+const PATTERN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><g fill="none" stroke="#f3cf72" stroke-width="1.2" opacity=".13"><path d="M60 8l15 37 37 15-37 15-15 37-15-37-37-15 37-15z"/><rect x="34" y="34" width="52" height="52" transform="rotate(45 60 60)"/><circle cx="60" cy="60" r="9"/></g></svg>')}")`;
 const words = (t, n) => { const w = t.replace(/\s+/g, ' ').trim().split(' '); return w.length > n ? w.slice(0, n).join(' ') + ' …' : w.join(' '); };
 
 // ---------- الصورة المصغّرة 1280×720 ----------
@@ -228,22 +236,36 @@ if (MODE === 'thumb') {
   const first = segs.find(g => g.kind === 'ayah');
   const main = suras.map(x => 'سورة ' + SURA[x - 1]).join(' · ');
   const sub = suras.map(x => { const [a, c] = ayRange(x); return a === c ? 'الآية ' + ar(a) : (c - a === 1 ? 'الآيتان ' : 'الآيات ') + ar(a) + '–' + ar(c); }).join(' · ');
-  await setContent(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>${FONT_CSS}
-body{width:1280px;height:720px;overflow:hidden;font-family:Amiri,serif;color:#fff8e6;position:relative;
- background:radial-gradient(900px 600px at 70% 40%,#148a77,#0B6E5F 45%,#053d34)}
-.fr{position:absolute;inset:22px;border:3px solid #d9b45a;border-radius:26px}
-.k{position:absolute;top:58px;right:70px;font-size:46px;font-weight:700;color:#f3cf72}
-.logo{position:absolute;top:44px;left:64px;height:120px;filter:invert(1) sepia(.5) saturate(2) hue-rotate(-10deg) brightness(1.05)}
-.m{position:absolute;right:70px;left:70px;top:170px;font-size:${main.length > 14 ? 104 : 140}px;font-weight:700;line-height:1.15;text-shadow:0 4px 18px #0006}
-.s{position:absolute;right:74px;top:${main.length > 14 ? 330 : 360}px;font-size:76px;font-weight:700;color:#f3cf72}
-.a{position:absolute;right:70px;left:70px;bottom:118px;font-family:Hafs;font-size:44px;color:#e9f3ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p{position:absolute;bottom:52px;right:74px;font-size:36px;color:#cfe5df}
-.p b{background:#f3cf72;color:#053d34;border-radius:12px;padding:0 18px;margin-left:12px}
-</style></head><body><div class="fr"></div>
-<div class="k">تفسير السعدي</div>${LOGO ? `<img class="logo" src="file://${LOGO}">` : ''}
-<div class="m">${esc(main)}</div><div class="s">${esc(sub)}</div>
-<div class="a">﴿${esc(words(first?.text || '', 9))}﴾</div>
-<div class="p"><b>صفحة ${ar(PAGE)}</b> شرح مبسّط صفحةً صفحة</div></body></html>`);
+  const hook = HOOKS[PAGE % HOOKS.length];
+  await setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${FONT_CSS}
+html{overflow:hidden}body{width:1280px;height:720px;overflow:hidden;font-family:Cairo,Amiri,serif;color:#fff;position:relative;
+ background:radial-gradient(760px 520px at 78% 30%,#17a089 0,#0c7262 38%,#05392f 72%,#021d18 100%)}
+.pt{position:absolute;inset:0;background:${PATTERN};-webkit-mask-image:linear-gradient(100deg,#000 0,#000 30%,transparent 62%)}
+.gl{position:absolute;left:-140px;top:-120px;width:640px;height:640px;border-radius:50%;background:radial-gradient(circle,#f3cf7233,transparent 65%)}
+.safe{position:absolute;inset:0;direction:rtl}
+.tag{position:absolute;top:44px;right:56px;font-family:Kufi;font-size:38px;color:#052f27;background:linear-gradient(180deg,#ffe9a6,#e2b64f);padding:2px 30px 8px;border-radius:999px;box-shadow:0 8px 22px #0007}
+.hk{position:absolute;top:128px;right:56px;width:800px;font-weight:900;line-height:1.22;letter-spacing:-1px;text-shadow:0 6px 0 #02211b,0 14px 30px #000a}
+.hk span{display:block;font-size:var(--h1,118px);white-space:nowrap}.hk .g{color:#ffd96a;font-size:var(--h2,128px)}
+.ay{position:absolute;right:56px;bottom:52px;width:800px;background:linear-gradient(180deg,#fffaf0,#f3e6c4);color:#1d1a12;border-radius:22px;padding:8px 30px 16px;font-family:Hafs;font-size:50px;white-space:nowrap;overflow:hidden;text-align:center;box-shadow:0 14px 34px #0009;border:3px solid #e2b64f}
+.sr{position:absolute;right:56px;bottom:168px;font-family:Kufi;font-size:54px;color:#fff;text-shadow:0 4px 14px #000a;white-space:nowrap}
+.sr i{font-style:normal;color:#ffd96a;font-size:44px;margin-right:18px}
+.pg{position:absolute;left:70px;top:150px;width:330px;height:330px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#e9bf57 55%,#b98a25);
+ box-shadow:0 0 0 12px #052f27,0 0 0 16px #f3cf72,0 26px 50px #000b;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#052f27;transform:rotate(-6deg)}
+.pg small{font-family:Kufi;font-size:54px;line-height:1;margin-top:-6px}.pg b{font-weight:900;font-size:var(--pn,170px);line-height:1.05}
+.logo{position:absolute;left:150px;bottom:50px;height:140px;filter:invert(1) sepia(.6) saturate(2.4) hue-rotate(-12deg) brightness(1.08) drop-shadow(0 6px 14px #0009)}
+</style></head><body><div class="pt"></div><div class="gl"></div><div class="safe">
+<div class="tag">تفسير السعدي</div>
+<div class="hk"><span>${esc(hook[0])}</span><span class="g">${esc(hook[1])}</span></div>
+<div class="sr">${esc(main)}<i>${esc(sub)}</i></div>
+<div class="ay">﴿${esc(words(first?.text || '', 7))}﴾</div>
+<div class="pg"><small>صفحة</small><b>${ar(PAGE)}</b></div>
+${LOGO ? `<img class="logo" src="file://${LOGO}">` : ''}</div></body></html>`);
+  await pg.evaluate(async () => { await document.fonts.ready;
+    const fit = (sel, v, from, min) => { for (const el of document.querySelectorAll(sel)) { let f = from; el.style.setProperty(v, f + 'px'); while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= 2; el.style.setProperty(v, f + 'px'); } } };
+    const hk = document.querySelector('.hk'); for (const [c, v, f] of [['span:first-child', '--h1', 118], ['.g', '--h2', 128]]) { const el = hk.querySelector(c); let x = f; hk.style.setProperty(v, x + 'px'); while (el.scrollWidth > 800 && x > 60) { x -= 2; hk.style.setProperty(v, x + 'px'); } }
+    const ay = document.querySelector('.ay'); let a = 50; while (ay.scrollWidth > ay.clientWidth + 1 && a > 30) { a -= 2; ay.style.fontSize = a + 'px'; }
+    const sr = document.querySelector('.sr'); let z = 54; while (sr.getBoundingClientRect().width > 800 && z > 30) { z -= 2; sr.style.fontSize = z + 'px'; }
+    const pb = document.querySelector('.pg b'); if (pb.textContent.length > 2) pb.style.setProperty('--pn', '130px'); });
   await pg.evaluate(() => document.fonts.ready);
   await pg.screenshot({ path: path.join(OUT, `saadi-${LESSON_TAG}.jpg`), type: 'jpeg', quality: 88 });
   await b.close(); console.log(JSON.stringify({ thumb: `saadi-${LESSON_TAG}.jpg` })); process.exit(0);
@@ -272,8 +294,16 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
 .tx{font-size:var(--fs,56px);line-height:1.85;text-align:justify;text-align-last:center}
 .tx q{quotes:none;color:#0B6E5F;font-weight:700}
 .ft{position:absolute;bottom:400px;right:90px;left:90px;text-align:center;font-size:34px;color:#9a8a66}
+.cv{position:absolute;inset:0;z-index:9;display:none;direction:rtl;color:#fff;font-family:Cairo,Amiri,serif;background:radial-gradient(900px 1100px at 50% 34%,#17a089 0,#0c7262 36%,#05392f 70%,#021d18 100%)}
+.cv.on{display:block}.cv .pt{position:absolute;inset:0;background:${PATTERN};-webkit-mask-image:linear-gradient(180deg,#000,transparent 55%)}
+.cv .tag{position:absolute;top:210px;right:0;left:0;margin:auto;width:max-content;font-family:Kufi;font-size:46px;color:#052f27;background:linear-gradient(180deg,#ffe9a6,#e2b64f);padding:2px 40px 10px;border-radius:999px;box-shadow:0 10px 26px #0008}
+.cv .hk{position:absolute;top:350px;right:80px;left:80px;text-align:center;font-weight:900;font-size:104px;line-height:1.25;text-shadow:0 7px 0 #02211b,0 16px 34px #000a}.cv .hk b{display:block;color:#ffd96a}
+.cv .cd{position:absolute;top:700px;right:175px;left:70px;height:520px;display:flex;align-items:center;justify-content:center;text-align:center;background:linear-gradient(180deg,#fffaf0,#f3e6c4);color:#1d1a12;border-radius:34px;border:4px solid #e2b64f;box-shadow:0 22px 50px #000a;padding:20px 36px 34px;font-family:Hafs;font-size:var(--cf,84px);line-height:1.75;overflow:hidden}
+.cv .sr{position:absolute;top:1262px;right:175px;left:70px;text-align:center;font-family:Kufi;font-size:60px;text-shadow:0 4px 14px #000a}.cv .sr i{font-style:normal;color:#ffd96a}
+.cv img{position:absolute;top:1370px;left:0;right:105px;margin:auto;height:130px;filter:invert(1) sepia(.6) saturate(2.4) hue-rotate(-12deg) brightness(1.08)}
 </style></head><body><div class="fr"></div>${LOGO ? `<img class="logo" src="file://${LOGO}">` : ''}
-<div class="hd" id="h"></div><div id="m"></div><div class="ft">التفسير كاملاً على القناة · darajaat.de</div></body></html>`);
+<div class="hd" id="h"></div><div id="m"></div><div class="ft">التفسير كاملاً على القناة · darajaat.de</div>
+<div class="cv" id="cv"><div class="pt"></div><div class="tag">تفسير السعدي</div><div class="hk" id="ch"></div><div class="cd" id="cd"></div><div class="sr" id="cs"></div>${LOGO ? `<img src="file://${LOGO}">` : ''}</div></body></html>`);
   await pg.evaluate(() => document.fonts.ready);
   // يضع المحتوى ويصغّر الخط حتى يتسع؛ يرجع هل اتسع بخط لا يقل عن الحد الأدنى
   const put = (h, m) => pg.evaluate(([h, m]) => {
@@ -298,6 +328,12 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
     const ayHtml = G.ay.map(a => `${esc(a.text)} <span class="n">۝${ar(a.a)}</span>`).join(' ');
     const dir = path.join(OUT, 'sf' + k); fs.mkdirSync(dir, { recursive: true });
     const fr = []; const shot = async (dur) => { const f = path.join(dir, fr.length + '.png'); await pg.screenshot({ path: f }); fr.push([f, dur]); };
+    // الغلاف: أول 0.8 ثانية من المقطع، وهو الصورة التي تظهر في القناة والبحث
+    const hk = HOOKS_S[(PAGE + k) % HOOKS_S.length].split(/(?<=\.\.|[؟]) | (?=هذه)/);
+    await pg.evaluate(([h, c, sr]) => { document.getElementById('ch').innerHTML = h; const d = document.getElementById('cd'); d.innerHTML = c; document.getElementById('cs').innerHTML = sr;
+      document.getElementById('cv').classList.add('on'); let f = 120; d.style.setProperty('--cf', f + 'px'); while (d.scrollHeight > d.clientHeight + 2 && f > 40) { f -= 2; d.style.setProperty('--cf', f + 'px'); } },
+      [hk.length > 1 ? `${esc(hk[0])}<b>${esc(hk.slice(1).join(' '))}</b>` : `<b>${esc(hk[0])}</b>`, `<div>﴿${esc(words(G.ay.map(a => a.text).join(' '), 16))}﴾</div>`, `سورة ${esc(SURA[s0 - 1])} <i>· ${ayLbl}</i>`]);
+    await shot(0.8); await pg.evaluate(() => document.getElementById('cv').classList.remove('on'));
     for (const t of G.taf) {
       // الفقرة الطويلة تُقسم على عدة شاشات عند علامات الترقيم، والمدة بنسبة الطول
       const w = t.text.split(/\s+/), parts = [], idx = []; let i0 = 0;
@@ -311,6 +347,7 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
       const tm = partTimes(t, parts, idx);
       for (let k = 0; k < parts.length; k++) if (tm[k][1] - tm[k][0] > 0.05) { await put(head, mk(parts[k])); await shot(tm[k][1] - tm[k][0]); }
     }
+    if (fr.length > 1 && fr[1][1] > 2) fr[1][1] -= 0.8; else fr.shift();      // الغلاف يأخذ وقته من أول شاشة، فلا يتغير طول المقطع
     const name = `short-${LESSON_TAG}-${String(++k).padStart(2, '0')}`;
     fs.writeFileSync(path.join(dir, 'f.txt'), fr.map(([f, x]) => `file '${f}'\nduration ${x.toFixed(3)}`).join('\n') + `\nfile '${fr.at(-1)[0]}'\n`);
     execFileSync('nice', ['-n', '15', 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
