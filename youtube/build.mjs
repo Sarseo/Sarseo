@@ -220,13 +220,21 @@ const rangeOf = () => suras.map(s => { const [a, b] = ayRange(s); return 'سور
 const FONT_CSS = `@font-face{font-family:Amiri;src:url(${fontUrl('f0.woff2')})}
 @font-face{font-family:Amiri;font-weight:700;src:url(${fontUrl('f3.woff2')})}
 @font-face{font-family:Hafs;src:url(${fontUrl('uthmanic-hafs.ttf')})}
-@font-face{font-family:Lalezar;src:url(file://${path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets/fonts/lalezar.woff2')})}
-@font-face{font-family:Ruqaa;font-weight:700;src:url(file://${path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets/fonts/arefruqaa-700.woff2')})}*{box-sizing:border-box;margin:0}`;
+@font-face{font-family:Kufi;font-weight:700;src:url(file://${path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets/fonts/reemkufi-700.woff2')})}
+@font-face{font-family:AQ;src:url(file://${path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets/fonts/amiriquran.woff2')})}*{box-sizing:border-box;margin:0}`;
 // جملة تحفّز على الفتح: سطران، الثاني بالذهبي. تتبدل بحسب رقم الصفحة فلا تتكرر متجاورة
 const HOOKS = [['هل فهمت', 'ما تقرأ؟'], ['آيات تقرؤها..', 'فهل تدبّرتها؟'], ['ما معنى', 'هذه الآيات؟'], ['قف مع', 'هذه الآيات'], ['لا تقرأها', 'دون أن تفهمها'],
   ['دقائق تفهم بها', 'صفحة كاملة'], ['ماذا يقول الله', 'لك هنا؟'], ['معانٍ تمرّ عليها', 'ولا تنتبه لها'], ['افهم القرآن', 'صفحةً صفحة'], ['تدبّر', 'قبل أن تحفظ']];
 const HOOKS_S = ['ما معنى هذه الآية؟', 'هل تعرف تفسيرها؟', 'تحفظها.. فهل تفهمها؟', 'قف مع هذه الآية', 'معنى لا تنتبه له', 'تدبّرها في دقيقة'];
-const PATTERN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140"><g fill="none" stroke="#f6d77a" stroke-width="1.3" opacity=".16"><path d="M70 10l17 43 43 17-43 17-17 43-17-43-43-17 43-17z"/><rect x="40" y="40" width="60" height="60" transform="rotate(45 70 70)"/><circle cx="70" cy="70" r="10"/></g></svg>')}")`;
+const SKY = (() => { const mn = (x, w, h) => `<path d="M${x} 720V${720 - h}h${w}V720M${x - 8} ${720 - h}h${w + 16}v-14h-${w + 16}zM${x + 4} ${706 - h}V${640 - h}h${w - 8}V${706 - h}M${x - 4} ${640 - h}h${w + 8}v-12h-${w + 8}zM${x + 8} ${628 - h}V${590 - h}h${w - 16}V${628 - h}M${x + 8} ${590 - h}L${x + w / 2} ${520 - h}L${x + w - 8} ${590 - h}M${x + w / 2} ${520 - h}v-34"/>`;
+  const dome = (cx, r, base, fill) => `<path ${fill ? 'fill="#8fd3ae" fill-opacity=".55"' : ''} d="M${cx - r} ${base}C${cx - r * 1.25} ${base - r * 1.1} ${cx - r * .5} ${base - r * 1.75} ${cx} ${base - r * 1.95}C${cx + r * .5} ${base - r * 1.75} ${cx + r * 1.25} ${base - r * 1.1} ${cx + r} ${base}z"/><path d="M${cx} ${base - r * 1.95}v-46M${cx - r - 14} ${base}h${2 * r + 28}v22h-${2 * r + 28}z"/>`;
+  const arcs = (x0, n, w, y) => Array.from({ length: n }, (_, k) => `<path d="M${x0 + k * w} ${y}v-46a${w / 2 - 4} ${w / 2 - 4} 0 0 1 ${w - 8} 0v46"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMax slice"><g fill="none" stroke="#3f9f7c" stroke-width="2.2" stroke-linejoin="round">
+${mn(318, 60, 300)}${mn(880, 64, 360)}${mn(1120, 50, 220)}${dome(160, 108, 600, 1)}${dome(640, 74, 640)}${dome(1010, 60, 650)}
+<path d="M0 600h1280M0 640h1280M40 600v120M280 600v120M560 640v80M740 640v80"/>${arcs(60, 5, 44, 716)}${arcs(420, 3, 44, 716)}${arcs(760, 2, 44, 716)}${arcs(960, 3, 44, 716)}${arcs(1190, 2, 44, 716)}</g></svg>`; })();
+const SKYURL = `url("data:image/svg+xml,${encodeURIComponent(SKY)}")`;
+const STAR = (c, w = 5) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><g fill="none" stroke="${c}" stroke-width="${w}"><rect x="34" y="34" width="132" height="132"/><rect x="34" y="34" width="132" height="132" transform="rotate(45 100 100)"/></g></svg>`;
+const LIGHT_BG = 'background:radial-gradient(520px 300px at 22% 62%,#ffffffd9,transparent 70%),radial-gradient(620px 320px at 78% 70%,#ffffffcc,transparent 70%),radial-gradient(900px 500px at 50% 20%,#f4faf5,transparent 75%),linear-gradient(180deg,#e9f3ec 0,#dcebe1 55%,#cfe3d6 100%)';
 const words = (t, n) => { const w = t.replace(/\s+/g, ' ').trim().split(' '); return w.length > n ? w.slice(0, n).join(' ') + ' …' : w.join(' '); };
 
 // ---------- الصورة المصغّرة 1280×720 ----------
@@ -239,36 +247,32 @@ if (MODE === 'thumb') {
   const hook = HOOKS[PAGE % HOOKS.length];
   const ayT = segs.filter(g => g.kind === 'ayah' && g.text).slice(0, 6).map(g => `${esc(g.text)} ${ar(g.a)}`).join(' ').split(' ').map((w, i, all) => i < 22 ? w : i === 22 && all.length > 22 ? '…' : '').join(' ').trim();
   await setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${FONT_CSS}
-html{overflow:hidden}body{width:1280px;height:720px;overflow:hidden;position:relative;color:#fff;
- background:radial-gradient(700px 520px at 74% 36%,#12a58c 0,#0a6a5b 34%,#043a30 64%,#01140f 100%)}
-.pt{position:absolute;inset:0;background:${PATTERN};-webkit-mask-image:radial-gradient(700px 500px at 20% 50%,#000,transparent)}
-.ray{position:absolute;inset:-200px;background:conic-gradient(from 200deg at 74% 40%,transparent 0 8deg,#ffffff12 8deg 12deg,transparent 12deg 26deg,#ffffff0d 26deg 31deg,transparent 31deg 50deg,#ffffff10 50deg 54deg,transparent 54deg 360deg)}
-.vg{position:absolute;inset:0;box-shadow:inset 0 0 220px 60px #000c}
+html{overflow:hidden}body{width:1280px;height:720px;overflow:hidden;position:relative;color:#1b7a5c;${LIGHT_BG}}
+.sk{position:absolute;inset:0;background:${SKYURL} center bottom/cover;opacity:.34}
+.fog{position:absolute;inset:0;background:radial-gradient(760px 300px at 50% 46%,#ffffffe6,#ffffff99 55%,transparent 80%),linear-gradient(180deg,transparent 60%,#ffffffb3 100%)}
 .s{position:absolute;inset:0;direction:rtl}
-.tag{position:absolute;top:40px;right:54px;font-family:Ruqaa;font-weight:700;font-size:42px;color:#04271f;background:linear-gradient(180deg,#fff0b8,#e6b94c 60%,#c8962b);padding:0 34px 10px;border-radius:14px 14px 14px 40px;box-shadow:0 8px 0 #7a5a12,0 16px 30px #000a}
-.hk{position:absolute;top:128px;right:54px;width:760px;font-family:Lalezar;line-height:1.16}
-.hk span{display:block;width:max-content;white-space:nowrap;font-size:124px;padding:6px 0 10px;-webkit-text-stroke:10px #021a15;paint-order:stroke fill;filter:drop-shadow(0 10px 0 #021a15) drop-shadow(0 18px 24px #000b)}
-.hk .g{font-size:138px;transform:rotate(-2.5deg);transform-origin:right}
-.hk .g i{font-style:normal;background:linear-gradient(180deg,#fff3b0 10%,#ffd44d 45%,#f0a81e 90%);-webkit-background-clip:text;color:transparent;-webkit-text-stroke:0}
-.rb{position:absolute;right:0;bottom:44px;padding:4px 54px 14px 60px;background:linear-gradient(90deg,#f6d77a00,#03241dcc 18%,#03241d);border-top:3px solid #e6b94c;border-bottom:3px solid #e6b94c;font-family:Ruqaa;font-weight:700;font-size:74px;white-space:nowrap;text-shadow:0 5px 12px #000}
-.rb i{font-style:normal;color:#ffd44d;font-size:.68em;margin-right:22px}
-.pgc{position:absolute;left:64px;top:92px;width:390px;height:520px;transform:rotate(-5deg);border-radius:22px;background:linear-gradient(160deg,#fffdf4,#f4e6c2 70%,#e6d2a0);box-shadow:0 0 0 5px #c8962b,0 0 0 12px #04271f,0 0 0 15px #e6b94c,0 34px 60px #000d;padding:34px 30px 120px;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.pgc p{font-family:Hafs;color:#1a160d;font-size:44px;line-height:1.95;text-align:center;direction:rtl}
-.pgc:after{content:"";position:absolute;inset:14px;border:2px solid #c8962b;border-radius:12px}
-.md{position:absolute;left:300px;top:486px;width:210px;height:210px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff6c9,#f0c350 50%,#b17f1c);box-shadow:0 0 0 8px #04271f,0 0 0 12px #f6d77a,0 18px 34px #000c;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#04271f;transform:rotate(6deg)}
-.md small{font-family:Ruqaa;font-weight:700;font-size:38px;line-height:1}.md b{font-family:Lalezar;font-weight:400;font-size:104px;line-height:1.05}
-.lg{position:absolute;left:30px;bottom:22px;height:104px;filter:invert(1) sepia(.6) saturate(2.4) hue-rotate(-12deg) brightness(1.1) drop-shadow(0 4px 10px #000)}
-</style></head><body><div class="pt"></div><div class="ray"></div><div class="vg"></div><div class="s">
-<div class="tag">تفسير السعدي</div>
-<div class="hk"><span>${esc(hook[0])}</span><span class="g"><i>${esc(hook[1])}</i></span></div>
-<div class="rb">${esc(main)}<i>${esc(sub)}</i></div>
-<div class="pgc"><p>${ayT}</p></div><div class="md"><small>صفحة</small><b>${ar(PAGE)}</b></div>
+.st{position:absolute;top:44px;left:150px;width:270px;height:270px}.st svg{position:absolute;inset:0}
+.st div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Kufi;font-weight:700}
+.st small{font-size:34px;color:#a8874a;line-height:1.1}.st b{font-size:92px;line-height:1.05;color:#1b7a5c}
+.k{position:absolute;top:62px;right:120px;font-family:Kufi;font-weight:700;font-size:54px;color:#a8874a;line-height:1.3}
+.m{position:absolute;top:128px;right:116px;width:660px;font-family:Kufi;font-weight:700;font-size:128px;line-height:1.25;color:#1b8a66;white-space:nowrap;text-shadow:0 3px 0 #fff,0 8px 18px #1b7a5c33}
+.r{position:absolute;top:296px;right:122px;font-family:Kufi;font-weight:700;font-size:44px;color:#a8874a;line-height:1.3}
+.hk{position:absolute;left:60px;right:60px;top:372px;text-align:center;font-family:AQ,Amiri;font-size:92px;line-height:1.5;color:#8c6a28;-webkit-text-stroke:1.6px #8c6a28;white-space:nowrap;text-shadow:0 2px 0 #fff,0 0 18px #fff}
+.hk b{font-weight:400;color:#1b7a5c;-webkit-text-stroke:1.6px #1b7a5c}
+.ay{position:absolute;left:150px;right:150px;bottom:34px;text-align:center;font-family:Hafs;font-size:48px;line-height:1.7;color:#5d4a1f;white-space:nowrap;overflow:hidden;text-shadow:0 0 14px #fff,0 0 14px #fff}
+.ln{position:absolute;left:340px;right:340px;bottom:128px;height:2px;background:linear-gradient(90deg,transparent,#a8874a,transparent)}
+.lg{position:absolute;left:34px;bottom:26px;height:96px;opacity:.85;filter:invert(34%) sepia(40%) saturate(900%) hue-rotate(115deg) brightness(.85)}
+</style></head><body><div class="sk"></div><div class="fog"></div><div class="s">
+<div class="st">${STAR('#b9a06a')}<div><small>صفحة</small><b>${ar(PAGE)}</b></div></div>
+<div class="k">تفسير السعدي</div><div class="m">${esc(main)}</div><div class="r">${esc(sub)}</div>
+<div class="hk">${esc(hook[0])} <b>${esc(hook[1])}</b></div>
+<div class="ln"></div><div class="ay">﴿${esc(words(first?.text || '', 8))}﴾</div>
 ${LOGO ? `<img class="lg" src="file://${LOGO}">` : ''}</div></body></html>`);
   await pg.evaluate(async () => { await document.fonts.ready;
-    for (const el of document.querySelectorAll('.hk span')) { let f = parseFloat(getComputedStyle(el).fontSize); while (el.offsetWidth > 760 && f > 60) { f -= 2; el.style.fontSize = f + 'px'; } }
-    const rb = document.querySelector('.rb'); let z = 74; while (rb.offsetWidth > 800 && z > 34) { z -= 2; rb.style.fontSize = z + 'px'; }
-    const c = document.querySelector('.pgc'), p = c.querySelector('p'); let a = 44; while (p.offsetHeight > 366 && a > 26) { a -= 2; p.style.fontSize = a + 'px'; }
-    const b = document.querySelector('.md b'); if (b.textContent.length > 2) b.style.fontSize = '82px'; });
+    const shrink = (sel, max, min) => { const el = document.querySelector(sel); let f = parseFloat(getComputedStyle(el).fontSize); el.style.width = 'max-content'; while (el.offsetWidth > max && f > min) { f -= 2; el.style.fontSize = f + 'px'; } el.style.width = ''; };
+    shrink('.m', 700, 54); const hk = document.querySelector('.hk'); hk.style.left = 'auto'; hk.style.right = 'auto'; shrink('.hk', 1140, 50); hk.style.left = '60px'; hk.style.right = '60px';
+    const ay = document.querySelector('.ay'); let a = 48; while (ay.scrollWidth > ay.clientWidth + 1 && a > 28) { a -= 2; ay.style.fontSize = a + 'px'; }
+    const b = document.querySelector('.st b'); if (b.textContent.length > 2) b.style.fontSize = '70px'; });
   await pg.screenshot({ path: path.join(OUT, `saadi-${LESSON_TAG}.jpg`), type: 'jpeg', quality: 88 });
   await b.close(); console.log(JSON.stringify({ thumb: `saadi-${LESSON_TAG}.jpg` })); process.exit(0);
 }
@@ -296,16 +300,17 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
 .tx{font-size:var(--fs,56px);line-height:1.85;text-align:justify;text-align-last:center}
 .tx q{quotes:none;color:#0B6E5F;font-weight:700}
 .ft{position:absolute;bottom:400px;right:90px;left:90px;text-align:center;font-size:34px;color:#9a8a66}
-.cv{position:absolute;inset:0;z-index:9;display:none;direction:rtl;color:#fff;font-family:Lalezar,Amiri,serif;background:radial-gradient(900px 1100px at 50% 34%,#17a089 0,#0c7262 36%,#05392f 70%,#021d18 100%)}
-.cv.on{display:block}.cv .pt{position:absolute;inset:0;background:${PATTERN};-webkit-mask-image:linear-gradient(180deg,#000,transparent 55%)}
-.cv .tag{position:absolute;top:210px;right:0;left:0;margin:auto;width:max-content;font-family:Ruqaa;font-weight:700;font-size:52px;color:#04271f;background:linear-gradient(180deg,#fff0b8,#e6b94c 60%,#c8962b);padding:0 44px 12px;border-radius:16px 16px 16px 46px;box-shadow:0 9px 0 #7a5a12,0 18px 32px #000a}
-.cv .hk{position:absolute;top:340px;right:60px;left:60px;text-align:center;font-size:124px;line-height:1.2;-webkit-text-stroke:10px #021a15;paint-order:stroke fill;filter:drop-shadow(0 10px 0 #021a15) drop-shadow(0 18px 24px #000b)}.cv .hk b{display:block;font-weight:400;color:#ffd44d;font-size:138px;transform:rotate(-2.5deg)}
-.cv .cd{position:absolute;top:700px;right:175px;left:70px;height:520px;display:flex;align-items:center;justify-content:center;text-align:center;background:linear-gradient(180deg,#fffaf0,#f3e6c4);color:#1d1a12;border-radius:34px;border:4px solid #e2b64f;box-shadow:0 22px 50px #000a;padding:20px 36px 34px;font-family:Hafs;font-size:var(--cf,84px);line-height:1.75;overflow:hidden}
-.cv .sr{position:absolute;top:1262px;right:175px;left:70px;text-align:center;font-family:Ruqaa;font-weight:700;font-size:72px;text-shadow:0 5px 14px #000}.cv .sr i{font-style:normal;color:#ffd44d}
-.cv img{position:absolute;top:1370px;left:0;right:105px;margin:auto;height:130px;filter:invert(1) sepia(.6) saturate(2.4) hue-rotate(-12deg) brightness(1.08)}
+.cv{position:absolute;inset:0;z-index:9;display:none;direction:rtl;color:#1b7a5c;${LIGHT_BG}}
+.cv.on{display:block}.cv .pt{position:absolute;inset:0;background:${SKYURL} center bottom/auto 720px no-repeat,linear-gradient(180deg,transparent 70%,#ffffff99);opacity:.34;bottom:330px}
+.cv .st{position:absolute;top:186px;left:0;right:105px;margin:auto;width:250px;height:250px}.cv .st svg{position:absolute;inset:0}
+.cv .st img{position:absolute;inset:52px;width:146px;height:146px;object-fit:contain;filter:invert(34%) sepia(40%) saturate(900%) hue-rotate(115deg) brightness(.85)}
+.cv .tag{position:absolute;top:452px;right:175px;left:70px;text-align:center;font-family:Kufi;font-weight:700;font-size:50px;color:#a8874a;line-height:1.3}
+.cv .sr{position:absolute;top:516px;right:175px;left:70px;text-align:center;font-family:Kufi;font-weight:700;font-size:92px;line-height:1.3;color:#1b8a66;white-space:nowrap;text-shadow:0 3px 0 #fff}.cv .sr i{font-style:normal;display:block;font-size:46px;color:#a8874a}
+.cv .hk{position:absolute;top:740px;right:175px;left:70px;text-align:center;font-family:AQ,Amiri;font-size:84px;line-height:1.5;color:#8c6a28;-webkit-text-stroke:1.6px #8c6a28;white-space:nowrap;text-shadow:0 2px 0 #fff,0 0 18px #fff}.cv .hk b{font-weight:400;color:#1b7a5c;-webkit-text-stroke:1.6px #1b7a5c}
+.cv .cd{position:absolute;top:900px;right:175px;left:70px;height:440px;display:flex;align-items:center;justify-content:center;text-align:center;color:#3d3214;font-family:Hafs;font-size:var(--cf,84px);line-height:1.8;overflow:hidden;border-top:2px solid #b9a06a;border-bottom:2px solid #b9a06a;background:#ffffff8c;padding:10px 24px 26px}
 </style></head><body><div class="fr"></div>${LOGO ? `<img class="logo" src="file://${LOGO}">` : ''}
 <div class="hd" id="h"></div><div id="m"></div><div class="ft">التفسير كاملاً على القناة · darajaat.de</div>
-<div class="cv" id="cv"><div class="pt"></div><div class="tag">تفسير السعدي</div><div class="hk" id="ch"></div><div class="cd" id="cd"></div><div class="sr" id="cs"></div>${LOGO ? `<img src="file://${LOGO}">` : ''}</div></body></html>`);
+<div class="cv" id="cv"><div class="pt"></div><div class="st">${STAR('#b9a06a')}${LOGO ? `<img src="file://${LOGO}">` : ''}</div><div class="tag">تفسير السعدي</div><div class="sr" id="cs"></div><div class="hk" id="ch"></div><div class="cd" id="cd"></div></div></body></html>`);
   await pg.evaluate(() => document.fonts.ready);
   // يضع المحتوى ويصغّر الخط حتى يتسع؛ يرجع هل اتسع بخط لا يقل عن الحد الأدنى
   const put = (h, m) => pg.evaluate(([h, m]) => {
@@ -333,8 +338,8 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
     // الغلاف: أول 0.8 ثانية من المقطع، وهو الصورة التي تظهر في القناة والبحث
     const hk = HOOKS_S[(PAGE + k) % HOOKS_S.length].split(/(?<=\.\.|[؟]) | (?=هذه)/);
     await pg.evaluate(([h, c, sr]) => { document.getElementById('ch').innerHTML = h; const d = document.getElementById('cd'); d.innerHTML = c; document.getElementById('cs').innerHTML = sr;
-      document.getElementById('cv').classList.add('on'); let f = 120; d.style.setProperty('--cf', f + 'px'); while (d.scrollHeight > d.clientHeight + 2 && f > 40) { f -= 2; d.style.setProperty('--cf', f + 'px'); } },
-      [hk.length > 1 ? `${esc(hk[0])}<b>${esc(hk.slice(1).join(' '))}</b>` : `<b>${esc(hk[0])}</b>`, `<div>﴿${esc(words(G.ay.map(a => a.text).join(' '), 16))}﴾</div>`, `سورة ${esc(SURA[s0 - 1])} <i>· ${ayLbl}</i>`]);
+      document.getElementById('cv').classList.add('on'); let f = 110; d.style.setProperty('--cf', f + 'px'); while (d.scrollHeight > d.clientHeight + 2 && f > 40) { f -= 2; d.style.setProperty('--cf', f + 'px'); } },
+      [hk.length > 1 ? `${esc(hk[0])} <b>${esc(hk.slice(1).join(' '))}</b>` : `<b>${esc(hk[0])}</b>`, `<div>﴿${esc(words(G.ay.map(a => a.text).join(' '), 16))}﴾</div>`, `سورة ${esc(SURA[s0 - 1])}<i>${ayLbl}</i>`]);
     await shot(0.8); await pg.evaluate(() => document.getElementById('cv').classList.remove('on'));
     for (const t of G.taf) {
       // الفقرة الطويلة تُقسم على عدة شاشات عند علامات الترقيم، والمدة بنسبة الطول
