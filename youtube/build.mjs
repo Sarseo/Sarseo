@@ -330,9 +330,10 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#1
   }, [h, m]);
   const made = []; let k = 0;
   for (const G of groups) {
-    // المقطع يبدأ من الشرح: صوت التلاوة (تسجيل قارئ) لا يدخل المقطع القصير، والآية تبقى مكتوبة
+    // المقطع يبدأ بتلاوة الآية ثم الشرح. --no-recite: يبدأ من الشرح دون صوت التلاوة (الآية تبقى مكتوبة)
     if (!G.taf.length) continue;
-    const st = G.taf[0].st, en = G.taf.at(-1).en, d = en - st;
+    const RECITE = !args['no-recite'];
+    const st = RECITE ? G.ay[0].st : G.taf[0].st, en = G.taf.at(-1).en, d = en - st;
     if (!G.taf.length || d < MIND || d > MAXD || G.ay.some(a => !a.text)) continue;
     const s0 = G.ay[0].s, a0 = G.ay[0].a, a1 = G.ay.at(-1).a;
     const ayLbl = a0 === a1 ? 'الآية ' + ar(a0) : (a1 - a0 === 1 ? 'الآيتان ' : 'الآيات ') + ar(a0) + '–' + ar(a1);
@@ -346,6 +347,7 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#1
       document.getElementById('cv').classList.add('on'); let f = 110; d.style.setProperty('--cf', f + 'px'); while (d.scrollHeight > d.clientHeight + 2 && f > 40) { f -= 2; d.style.setProperty('--cf', f + 'px'); } },
       [hk.length > 1 ? `${esc(hk[0])} <b>${esc(hk.slice(1).join(' '))}</b>` : `<b>${esc(hk[0])}</b>`, `<div>﴿${esc(words(G.ay.map(a => a.text).join(' '), 16))}﴾</div>`, `سورة ${esc(SURA[s0 - 1])}<i>${ayLbl}</i>`]);
     await shot(0.8); await pg.evaluate(() => document.getElementById('cv').classList.remove('on'));
+    if (RECITE && G.taf[0].st - st > 0.05) { await put(head, `<div class="ay">${ayHtml}</div>`); await shot(G.taf[0].st - st); }
     for (const t of G.taf) {
       // الفقرة الطويلة تُقسم على عدة شاشات عند علامات الترقيم، والمدة بنسبة الطول
       const w = t.text.split(/\s+/), parts = [], idx = []; let i0 = 0;
