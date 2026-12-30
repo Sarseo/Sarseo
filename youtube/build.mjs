@@ -204,7 +204,7 @@ main{position:absolute;top:170px;bottom:120px;right:150px;left:150px;display:fle
 .tag{font-size:32px;color:#9a6e14;margin-bottom:26px;letter-spacing:0}
 .ctx{font-family:Hafs;font-size:40px;color:#6a5a3a;margin-bottom:30px;max-width:1500px;line-height:1.8}
 .tx{font-size:var(--fs,50px);line-height:1.95;text-align:justify;text-align-last:center;max-width:1560px}
-.tx q{quotes:none;color:#0B6E5F;font-weight:700}
+.tx q{quotes:none;color:#1b7a5c;font-weight:700}
 footer{position:absolute;bottom:62px;right:110px;left:110px;display:flex;justify-content:space-between;font-size:28px;color:#9a8a66}
 </style></head><body class="${LOGO ? LOGO_POS : ''}"><div class="frame"></div>
 ${LOGO ? `<img class="logo ${LOGO_POS}" src="file://${LOGO}">` : ''}
@@ -294,17 +294,17 @@ if (MODE === 'shorts') {
   const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 1080, height: 1920 } });
   const setContent = async h => { const f = path.join(OUT, 'short.html'); fs.writeFileSync(f, h); await pg.goto('file://' + f); };
   await setContent(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>${FONT_CSS}
-body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2a2418;position:relative;background:radial-gradient(900px 1300px at 50% 40%,#fffdf6,#f1e7cf)}
-.fr{position:absolute;inset:26px;border:2px solid #d8c48f;border-radius:30px}
-.logo{position:absolute;top:190px;left:80px;height:120px}
-.hd{position:absolute;top:210px;right:90px;font-size:40px;color:#7a5a1c}.hd b{color:#0B6E5F;display:block;font-size:52px}
+body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#1f2a22;position:relative;${BG_S ? `background:linear-gradient(180deg,#f3f9f4f7 0,#f3f9f4f2 60%,#f3f9f4b3 76%,#f3f9f433 90%,#f3f9f400 100%),url(file://${BG_S}) center bottom/cover` : LIGHT_BG}}
+.fr{position:absolute;inset:26px;border:2px solid #b9a06a99;border-radius:30px}
+.logo{position:absolute;top:190px;left:80px;height:120px;filter:invert(34%) sepia(40%) saturate(900%) hue-rotate(115deg) brightness(.85)}
+.hd{position:absolute;top:196px;right:90px;font-family:Kufi;font-weight:700;font-size:38px;line-height:1.35;color:#a8874a}.hd b{color:#1b8a66;display:block;font-size:54px;text-shadow:0 2px 0 #fff}
 #m{position:absolute;top:390px;bottom:470px;right:175px;left:70px;display:flex;flex-direction:column;justify-content:center;text-align:center}#m>*{flex-shrink:0}
-.ay{font-family:Hafs;font-size:var(--af,80px);line-height:1.9;color:#1d1a12}.ay .n{color:#0B6E5F}
-.ays{font-family:Hafs;font-size:var(--af,44px);line-height:1.8;color:#5b4c2c;border-bottom:2px solid #e3d3a8;padding-bottom:22px;margin-bottom:30px;max-height:520px;overflow:hidden}
-.tg{font-size:36px;color:#9a6e14;margin-bottom:14px}
+.ay{font-family:Hafs;font-size:var(--af,80px);line-height:1.9;color:#1d1a12}.ay .n{color:#1b8a66}
+.ays{font-family:Hafs;font-size:var(--af,44px);line-height:1.8;color:#4a4326;border-bottom:2px solid #b9a06a;padding-bottom:22px;margin-bottom:30px;max-height:520px;overflow:hidden}
+.tg{font-size:36px;color:#a8874a;margin-bottom:14px}
 .tx{font-size:var(--fs,56px);line-height:1.85;text-align:justify;text-align-last:center}
 .tx q{quotes:none;color:#0B6E5F;font-weight:700}
-.ft{position:absolute;bottom:400px;right:90px;left:90px;text-align:center;font-size:34px;color:#9a8a66}
+.ft{position:absolute;bottom:400px;right:90px;left:90px;text-align:center;font-size:34px;color:#6d6444;text-shadow:0 0 10px #fff,0 0 10px #fff}
 .cv{position:absolute;inset:0;z-index:9;display:none;direction:rtl;color:#1b7a5c;${LIGHT_BG}}
 .cv.on{display:block}.cv .pt{position:absolute;inset:0;${BG_S ? `background:linear-gradient(180deg,#f3f9f4f2 0,#f3f9f4e0 58%,#f3f9f44d 78%,#f3f9f400 100%),url(file://${BG_S}) center bottom/cover` : `background:${SKYURL} center bottom/auto 720px no-repeat,linear-gradient(180deg,transparent 70%,#ffffff99);opacity:.34;bottom:330px`}}
 .cv .st{position:absolute;top:186px;left:0;right:105px;margin:auto;width:250px;height:250px}.cv .st svg{position:absolute;inset:0}
