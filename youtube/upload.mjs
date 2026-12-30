@@ -320,7 +320,7 @@ async function shorts() {
         snippet: { title: info.title.slice(0, 100), description: nd.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
           tags: ['تفسير السعدي', 'تفسير القرآن', 'قرآن', 'shorts', 'تدبر'] },
         status: { privacyStatus: 'private', publishAt: at.toISOString(), selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } }, false);
-      state.videos[f] = { id: v.id, at: at.toISOString(), desc: 1, v2: true }; state.lastAt = at.toISOString(); save();
+      state.videos[f] = { id: v.id, at: at.toISOString(), desc: 1, v3: true }; state.lastAt = at.toISOString(); save();
       console.log('  ✓ رُفع: https://youtu.be/' + v.id); done++;
     } catch (e) {
       if (e.quota) { console.log('\n■ انتهت حصة اليوم من Google.'); break; }
@@ -357,7 +357,7 @@ async function reshorts() {
   const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
   const LONG = path.join(DIR, '..', 'uploaded.json'), longSt = fs.existsSync(LONG) ? JSON.parse(fs.readFileSync(LONG, 'utf8')) : {}, long = longSt.videos || {}, longPl = longSt.playlists || {};
   const keys = Object.keys(state.videos).filter(f => { const s = state.videos[f];
-    return /^[\w-]{11}$/.test(s.id || '') && s.at && new Date(s.at).getTime() > Date.now() + 20 * 60e3 && !s.v2; }).sort((a, b) => new Date(state.videos[a].at) - new Date(state.videos[b].at));
+    return /^[\w-]{11}$/.test(s.id || '') && s.at && new Date(s.at).getTime() > Date.now() + 20 * 60e3 && !s.v3; }).sort((a, b) => new Date(state.videos[a].at) - new Date(state.videos[b].at));
   let done = 0, wait = 0, err = 0;
   for (const f of keys) {
     const s = state.videos[f], base = path.join(DIR, f.replace(/\.mp4$/, ''));
@@ -374,7 +374,7 @@ async function reshorts() {
         snippet: { title: info.title.slice(0, 100), description: nd.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
           tags: ['تفسير السعدي', 'تفسير القرآن', 'قرآن', 'shorts', 'تدبر'] },
         status: { privacyStatus: 'private', publishAt: s.at, selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } }, false);
-      const old = s.id; state.videos[f] = { id: v.id, at: s.at, desc: 1, v2: true, replaced: old }; save();
+      const old = s.id; state.videos[f] = { id: v.id, at: s.at, desc: 1, v3: true, replaced: old }; save();
       await api('DELETE', 'videos?id=' + old);
       console.log('  ✓ الجديد: https://youtu.be/' + v.id + ' · حُذف القديم ' + old); done++;
     } catch (e) {

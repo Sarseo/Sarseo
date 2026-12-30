@@ -330,9 +330,9 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#1
   }, [h, m]);
   const made = []; let k = 0;
   for (const G of groups) {
-    // المقطع يبدأ بتلاوة الآية ثم الشرح. --no-recite: يبدأ من الشرح دون صوت التلاوة (الآية تبقى مكتوبة)
+    // المقطع يبدأ من الشرح والآية مكتوبة: تلاوة القارئ تجلب مطالبات حقوق تحجب المقطع. --recite يعيدها.
     if (!G.taf.length) continue;
-    const RECITE = !args['no-recite'];
+    const RECITE = !!args.recite;
     const st = RECITE ? G.ay[0].st : G.taf[0].st, en = G.taf.at(-1).en, d = en - st;
     if (!G.taf.length || d < MIND || d > MAXD || G.ay.some(a => !a.text)) continue;
     const s0 = G.ay[0].s, a0 = G.ay[0].a, a1 = G.ay.at(-1).a;
