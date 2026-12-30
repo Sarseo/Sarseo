@@ -320,7 +320,7 @@ async function shorts() {
         snippet: { title: info.title.slice(0, 100), description: nd.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
           tags: ['تفسير السعدي', 'تفسير القرآن', 'قرآن', 'shorts', 'تدبر'] },
         status: { privacyStatus: 'private', publishAt: at.toISOString(), selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } }, false);
-      state.videos[f] = { id: v.id, at: at.toISOString(), desc: 1 }; state.lastAt = at.toISOString(); save();
+      state.videos[f] = { id: v.id, at: at.toISOString(), desc: 1, v2: true }; state.lastAt = at.toISOString(); save();
       console.log('  ✓ رُفع: https://youtu.be/' + v.id); done++;
     } catch (e) {
       if (e.quota) { console.log('\n■ انتهت حصة اليوم من Google.'); break; }
@@ -345,6 +345,44 @@ async function one() {
       tags: args.tags ? String(args.tags).split(',') : [] },
     status: { privacyStatus: args.privacy || 'public', selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } });
   console.log('✓ رُفع: https://youtu.be/' + v.id);
+}
+
+// ---------------------------------------------------------------- استبدال المقاطع القصيرة المجدولة
+//   node upload.mjs reshorts --videos DIR/shorts [--dry]
+//   المقطع المجدول الذي لم يُنشر بعد يُستبدل بملفه الجديد في الموعد نفسه: يُرفع الجديد أولاً ثم يُحذف القديم.
+//   المنشور فعلاً لا يُمَس.
+async function reshorts() {
+  const DIR = path.resolve(args.videos || die('missing --videos'));
+  const STATE = path.join(DIR, 'uploaded.json'), state = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+  const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
+  const LONG = path.join(DIR, '..', 'uploaded.json'), longSt = fs.existsSync(LONG) ? JSON.parse(fs.readFileSync(LONG, 'utf8')) : {}, long = longSt.videos || {}, longPl = longSt.playlists || {};
+  const keys = Object.keys(state.videos).filter(f => { const s = state.videos[f];
+    return /^[\w-]{11}$/.test(s.id || '') && s.at && new Date(s.at).getTime() > Date.now() + 20 * 60e3 && !s.v2; }).sort((a, b) => new Date(state.videos[a].at) - new Date(state.videos[b].at));
+  let done = 0, wait = 0, err = 0;
+  for (const f of keys) {
+    const s = state.videos[f], base = path.join(DIR, f.replace(/\.mp4$/, ''));
+    if (!['.mp4', '.json', '.txt'].every(x => fs.existsSync(base + x))) { wait++; console.log('… ' + f + ' لم يُصنع ملفه الجديد بعد'); continue; }
+    const info = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
+    console.log(`${f}  ${info.title}  ← ${s.at}`);
+    if (args.dry) { done++; continue; }
+    try {
+      let desc = fs.readFileSync(base + '.txt', 'utf8');
+      const lv = long['saadi-' + f.match(/p\d+[a-z]?/)[0] + '.mp4'];
+      if (lv?.id) desc = desc.replace('تفسير الصفحة كاملة على القناة', 'تفسير الصفحة كاملة: https://youtu.be/' + lv.id + '\n');
+      const jz = juzOf(info.page), nd = betterDesc(desc, { channel: await chanId(), playlist: longPl[jz], juz: jz });
+      const v = await uploadVideo(base + '.mp4', {
+        snippet: { title: info.title.slice(0, 100), description: nd.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
+          tags: ['تفسير السعدي', 'تفسير القرآن', 'قرآن', 'shorts', 'تدبر'] },
+        status: { privacyStatus: 'private', publishAt: s.at, selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } }, false);
+      const old = s.id; state.videos[f] = { id: v.id, at: s.at, desc: 1, v2: true, replaced: old }; save();
+      await api('DELETE', 'videos?id=' + old);
+      console.log('  ✓ الجديد: https://youtu.be/' + v.id + ' · حُذف القديم ' + old); done++;
+    } catch (e) {
+      if (e.quota) { console.log('■ انتهت حصة اليوم. شغّل الأمر نفسه غداً فيكمل.'); break; }
+      console.log('  ✗ ' + String(e.message).slice(0, 200)); err++;
+    }
+  }
+  console.log(`\nمجدولة لم تُنشر: ${keys.length} · ${args.dry ? 'ستُستبدل' : 'استُبدلت'}: ${done} · تنتظر الصنع: ${wait} · أخطاء: ${err}`);
 }
 
 // ---------------------------------------------------------------- صور العرض لكل ما في القناة
@@ -384,6 +422,7 @@ async function thumbs() {
 
 if (cmd === 'one') await one();
 else if (cmd === 'thumbs') await thumbs();
+else if (cmd === 'reshorts') await reshorts();
 else if (cmd === 'thumb') { await setThumb(args.id || die('missing --id'), args.file || die('missing --file')); console.log('✓ وُضعت الصورة على https://youtu.be/' + args.id); }
 else if (cmd === 'desc') await descAll();
 else if (cmd === 'auth') await auth();
