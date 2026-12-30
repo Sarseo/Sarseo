@@ -144,14 +144,17 @@ const juzOf = p => JUZ_START.filter(s => s <= p).length;
 const JUZ_AR = ['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر','الرابع عشر','الخامس عشر','السادس عشر','السابع عشر','الثامن عشر','التاسع عشر','العشرون','الحادي والعشرون','الثاني والعشرون','الثالث والعشرون','الرابع والعشرون','الخامس والعشرون','السادس والعشرون','السابع والعشرون','الثامن والعشرون','التاسع والعشرون','الثلاثون'];
 
 // ---------------------------------------------------------------- روابط آخر الوصف
-// رابط التطبيق بوسم يوتيوب + رابط الاشتراك. لا يكرر الإضافة إن وُجدت.
-const APP = 'https://app.darajaat.de/';
+// قائمة تشغيل الجزء + رابط الاشتراك، وحذف رابط التطبيق. لا يكرر الإضافة إن وُجدت.
 let CHAN = null;
 const chanId = async () => CHAN || (CHAN = (await api('GET', 'channels?part=id&mine=true')).items[0].id);
 function betterDesc(desc, { channel, playlist, juz }) {
   if (desc.includes('sub_confirmation=1')) return desc;
-  const d = desc.split(APP + '?utm_source=youtube').join(APP).split(APP).join(APP + '?utm_source=youtube');
-  const extra = `🔔 اشترك ليصلك كل درس جديد: https://www.youtube.com/channel/${channel}?sub_confirmation=1\n`;
+  // رابط التطبيق يُحذف من الوصف (بطلب صاحب القناة)
+  const d = desc.replace(/^تابع الدرس[^\n]*\n\s*https:\/\/app\.darajaat\.de\/\S*\n?/m, '')
+    .replace(/\n?، وتطبيق «درجات»: https:\/\/app\.darajaat\.de\/\S*/, '')
+    .split('\n').filter(l => !l.includes('app.darajaat.de')).join('\n').replace(/\n{3,}/g, '\n\n');
+  const extra = (playlist ? `▶️ بقية دروس الجزء ${JUZ_AR[juz - 1]}: https://www.youtube.com/playlist?list=${playlist}\n` : '')
+    + `🔔 اشترك ليصلك كل درس جديد: https://www.youtube.com/channel/${channel}?sub_confirmation=1\n`;
   const L = d.split('\n'); let k = L.length - 1; while (k > 0 && !L[k].trim()) k--;
   if (L[k].trim().startsWith('#')) L.splice(k, 0, ...extra.trimEnd().split('\n'), ''); else L.push('', ...extra.trimEnd().split('\n'));
   return L.join('\n');
@@ -159,7 +162,7 @@ function betterDesc(desc, { channel, playlist, juz }) {
 async function ensurePlaylist(state, save, juz) {
   if (!state.playlists[juz]) {
     const pl = await api('POST', 'playlists?part=snippet,status', { snippet: { title: 'تفسير السعدي — الجزء ' + JUZ_AR[juz - 1],
-      description: 'شرح تفسير السعدي (تيسير الكريم الرحمن) للجزء ' + JUZ_AR[juz - 1] + '، صفحةً صفحة، مع عرض الآيات ونص التفسير.\nhttps://app.darajaat.de/',
+      description: 'شرح تفسير السعدي (تيسير الكريم الرحمن) للجزء ' + JUZ_AR[juz - 1] + '، صفحةً صفحة، مع عرض الآيات ونص التفسير.',
       defaultLanguage: 'ar' }, status: { privacyStatus: 'public' } });
     state.playlists[juz] = pl.id; save(); console.log('  ✓ قائمة تشغيل الجزء ' + JUZ_AR[juz - 1]);
   }
