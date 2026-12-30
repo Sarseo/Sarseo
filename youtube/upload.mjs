@@ -144,15 +144,14 @@ const juzOf = p => JUZ_START.filter(s => s <= p).length;
 const JUZ_AR = ['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر','الرابع عشر','الخامس عشر','السادس عشر','السابع عشر','الثامن عشر','التاسع عشر','العشرون','الحادي والعشرون','الثاني والعشرون','الثالث والعشرون','الرابع والعشرون','الخامس والعشرون','السادس والعشرون','السابع والعشرون','الثامن والعشرون','التاسع والعشرون','الثلاثون'];
 
 // ---------------------------------------------------------------- روابط آخر الوصف
-// رابط التطبيق بوسم يوتيوب + قائمة تشغيل الجزء + رابط الاشتراك. لا يكرر الإضافة إن وُجدت.
+// رابط التطبيق بوسم يوتيوب + رابط الاشتراك. لا يكرر الإضافة إن وُجدت.
 const APP = 'https://app.darajaat.de/';
 let CHAN = null;
 const chanId = async () => CHAN || (CHAN = (await api('GET', 'channels?part=id&mine=true')).items[0].id);
 function betterDesc(desc, { channel, playlist, juz }) {
   if (desc.includes('sub_confirmation=1')) return desc;
   const d = desc.split(APP + '?utm_source=youtube').join(APP).split(APP).join(APP + '?utm_source=youtube');
-  const extra = (playlist ? `▶️ بقية دروس الجزء ${JUZ_AR[juz - 1]}: https://www.youtube.com/playlist?list=${playlist}\n` : '')
-    + `🔔 اشترك ليصلك كل درس جديد: https://www.youtube.com/channel/${channel}?sub_confirmation=1\n`;
+  const extra = `🔔 اشترك ليصلك كل درس جديد: https://www.youtube.com/channel/${channel}?sub_confirmation=1\n`;
   const L = d.split('\n'); let k = L.length - 1; while (k > 0 && !L[k].trim()) k--;
   if (L[k].trim().startsWith('#')) L.splice(k, 0, ...extra.trimEnd().split('\n'), ''); else L.push('', ...extra.trimEnd().split('\n'));
   return L.join('\n');
