@@ -68,7 +68,7 @@ for (const r of todo) {
       alignArgs = ['--align', af];
     }
     execFileSync('node', [BUILD, '--lesson', r.id, '--record', recFile, '--blobs', args.blobs, '--books', args.books,
-      '--fonts', args.fonts, '--out', work, '--mode', MODE, ...alignArgs, ...(args.link ? ['--link', args.link] : []),
+      '--fonts', args.fonts, '--out', work, '--mode', MODE, ...alignArgs,
       ...(args.logo ? ['--logo', path.resolve(args.logo), '--logo-pos', args['logo-pos'] || 'tr'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     if (MODE === 'thumb') { fs.renameSync(path.join(work, name(r.id) + '.title'), final.replace(/\.jpg$/, '.title')); fs.renameSync(path.join(work, name(r.id) + '.jpg'), final); }
     else if (MODE === 'shorts') {

@@ -4,7 +4,7 @@
 //
 // الاستعمال:
 //   node build.mjs --lesson sd106b --record sd106b.json --blobs ./blobs --books ./app \
-//                  --fonts ./fonts --out ./out [--link https://app.darajaat.de/]
+//                  --fonts ./fonts --out ./out
 //
 // lesson : معرّف الدرس كما في التطبيق: sd<صفحة> أو sd<صفحة>b / c للسورة الثانية والثالثة في الصفحة
 // record : سجل audio/<lesson> من قاعدة البيانات: {parts:[{asset, sec, marks}]}
@@ -29,7 +29,6 @@ if (!args.audio && !args.blobs) { console.error('missing --blobs or --audio'); p
 if (!args.book && !args.books) { console.error('missing --books or --book'); process.exit(1); }
 const LESSON = args.lesson, PAGE = +LESSON.match(/^sd(\d+)[a-z]?$/)[1];
 const OUT = path.resolve(args.out), FONTS = path.resolve(args.fonts);
-const LINK = args.link || 'https://app.darajaat.de/';
 // --mode video (افتراضي) | thumb: الصورة المصغّرة فقط | shorts: مقاطع قصيرة عمودية، مقطع لكل آية وتفسيرها
 const MODE = args.mode || 'video';
 fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
@@ -379,7 +378,7 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Amiri,serif;color:#2
 
 ${G.taf.map(t => t.text).join('\n\n').slice(0, 3000)}
 
-تفسير الصفحة كاملة على القناة، وتطبيق «درجات»: ${LINK}
+تفسير الصفحة كاملة على القناة
 
 #تفسير_السعدي #تفسير_القرآن #قرآن #shorts`;
     fs.writeFileSync(path.join(OUT, name + '.txt'), desc);
@@ -502,9 +501,6 @@ const desc = `${title}
 
 الفصول:
 ${chapters}
-
-تابع الدرس واختبر فهمك في تطبيق «درجات»:
-${LINK}
 
 #تفسير_السعدي #تفسير_القرآن #درجات`;
 fs.writeFileSync(video.replace(/\.mp4$/, '.txt'), desc);
