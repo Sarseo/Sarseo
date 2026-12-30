@@ -384,6 +384,7 @@ async function thumbs() {
 
 if (cmd === 'one') await one();
 else if (cmd === 'thumbs') await thumbs();
+else if (cmd === 'thumb') { await setThumb(args.id || die('missing --id'), args.file || die('missing --file')); console.log('✓ وُضعت الصورة على https://youtu.be/' + args.id); }
 else if (cmd === 'desc') await descAll();
 else if (cmd === 'auth') await auth();
 else if (cmd === 'run') await run();
