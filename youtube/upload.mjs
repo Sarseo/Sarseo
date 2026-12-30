@@ -143,6 +143,63 @@ const JUZ_START = [1, 22, 42, 62, 82, 102, 121, 142, 162, 182, 201, 222, 242, 26
 const juzOf = p => JUZ_START.filter(s => s <= p).length;
 const JUZ_AR = ['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر','الرابع عشر','الخامس عشر','السادس عشر','السابع عشر','الثامن عشر','التاسع عشر','العشرون','الحادي والعشرون','الثاني والعشرون','الثالث والعشرون','الرابع والعشرون','الخامس والعشرون','السادس والعشرون','السابع والعشرون','الثامن والعشرون','التاسع والعشرون','الثلاثون'];
 
+// ---------------------------------------------------------------- روابط آخر الوصف
+// رابط التطبيق بوسم يوتيوب + قائمة تشغيل الجزء + رابط الاشتراك. لا يكرر الإضافة إن وُجدت.
+const APP = 'https://app.darajaat.de/';
+let CHAN = null;
+const chanId = async () => CHAN || (CHAN = (await api('GET', 'channels?part=id&mine=true')).items[0].id);
+function betterDesc(desc, { channel, playlist, juz }) {
+  if (desc.includes('sub_confirmation=1')) return desc;
+  const d = desc.split(APP + '?utm_source=youtube').join(APP).split(APP).join(APP + '?utm_source=youtube');
+  const extra = (playlist ? `▶️ بقية دروس الجزء ${JUZ_AR[juz - 1]}: https://www.youtube.com/playlist?list=${playlist}\n` : '')
+    + `🔔 اشترك ليصلك كل درس جديد: https://www.youtube.com/channel/${channel}?sub_confirmation=1\n`;
+  const L = d.split('\n'); let k = L.length - 1; while (k > 0 && !L[k].trim()) k--;
+  if (L[k].trim().startsWith('#')) L.splice(k, 0, ...extra.trimEnd().split('\n'), ''); else L.push('', ...extra.trimEnd().split('\n'));
+  return L.join('\n');
+}
+async function ensurePlaylist(state, save, juz) {
+  if (!state.playlists[juz]) {
+    const pl = await api('POST', 'playlists?part=snippet,status', { snippet: { title: 'تفسير السعدي — الجزء ' + JUZ_AR[juz - 1],
+      description: 'شرح تفسير السعدي (تيسير الكريم الرحمن) للجزء ' + JUZ_AR[juz - 1] + '، صفحةً صفحة، مع عرض الآيات ونص التفسير.\nhttps://app.darajaat.de/',
+      defaultLanguage: 'ar' }, status: { privacyStatus: 'public' } });
+    state.playlists[juz] = pl.id; save(); console.log('  ✓ قائمة تشغيل الجزء ' + JUZ_AR[juz - 1]);
+  }
+  return state.playlists[juz];
+}
+
+//   node upload.mjs desc --videos DIR [--dry]   يحدّث آخر الوصف في الفيديوهات المرفوعة فقط؛ لا يرفع ولا يحذف
+async function descAll() {
+  const DIR = path.resolve(args.videos || die('missing --videos'));
+  const STATE = path.join(DIR, 'uploaded.json');
+  const state = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+  const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
+  const up = path.join(DIR, '..', 'uploaded.json');
+  const playlists = state.playlists && Object.keys(state.playlists).length ? state.playlists : fs.existsSync(up) ? JSON.parse(fs.readFileSync(up, 'utf8')).playlists || {} : {};
+  const channel = await chanId();
+  const keys = Object.keys(state.videos).filter(k => /^[\w-]{11}$/.test(state.videos[k].id || '') && !state.videos[k].desc).sort();
+  let done = 0, same = 0, err = 0, stop = false;
+  for (let i = 0; i < keys.length && !stop; i += 50) {
+    const part = keys.slice(i, i + 50);
+    const r = await api('GET', 'videos?part=snippet&maxResults=50&id=' + part.map(k => state.videos[k].id).join(','));
+    const byId = new Map(r.items.map(it => [it.id, it.snippet]));
+    for (const k of part) {
+      const s = state.videos[k], sn = byId.get(s.id); if (!sn) { console.log('? ' + k + ' ليس في القناة'); continue; }
+      const juz = juzOf(+k.match(/p(\d+)/)[1]), nd = betterDesc(sn.description, { channel, playlist: playlists[juz], juz });
+      if (nd === sn.description) { s.desc = 1; save(); same++; continue; }
+      if (args.dry) { if (!done) console.log('--- مثال (' + k + ') ---\n' + nd.split('\n').slice(-7).join('\n') + '\n---'); done++; continue; }
+      try {
+        await api('PUT', 'videos?part=snippet', { id: s.id, snippet: { title: sn.title, description: nd.slice(0, 5000), categoryId: sn.categoryId,
+          tags: sn.tags, defaultLanguage: sn.defaultLanguage, defaultAudioLanguage: sn.defaultAudioLanguage } });
+        s.desc = 1; save(); done++; console.log('✓ ' + k);
+      } catch (e) {
+        if (e.quota) { console.log('■ انتهت حصة اليوم. شغّل الأمر نفسه غداً فيكمل من هنا.'); stop = true; break; }
+        console.log('✗ ' + k + ': ' + String(e.message).slice(0, 150)); err++;
+      }
+    }
+  }
+  console.log(`\nفي السجل: ${keys.length} · ${args.dry ? 'ستُحدَّث' : 'حُدّثت'}: ${done} · محدّثة أصلاً: ${same} · أخطاء: ${err}`);
+}
+
 async function run() {
   const DIR = path.resolve(args.videos || die('missing --videos'));
   const STATE = path.join(DIR, 'uploaded.json');
@@ -182,7 +239,7 @@ async function run() {
   for (const f of todo) {
     if (done >= max) break;
     const base = path.join(DIR, f.replace(/\.mp4$/, '')), info = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
-    const desc = fs.readFileSync(base + '.txt', 'utf8'), juz = juzOf(info.page);
+    let desc = fs.readFileSync(base + '.txt', 'utf8'); const juz = juzOf(info.page);
     const at = start ? new Date(start.getTime() + slot.get(f) * every) : null;
     const s = state.videos[f] || (state.videos[f] = {});
     console.log(`\n${f}  ${info.title}${at ? '  ← ينشر ' + at.toISOString() : ''}`);
@@ -194,6 +251,7 @@ async function run() {
     try {
       if (!s.id && !capOnly) {
         const status = at && at > new Date() ? { privacyStatus: 'private', publishAt: at.toISOString() } : { privacyStatus: privacy };
+        desc = betterDesc(desc, { channel: await chanId(), playlist: args['no-playlists'] ? null : await ensurePlaylist(state, save, juz), juz }); s.desc = 1;
         const v = await uploadVideo(path.join(DIR, f), {
           snippet: { title: info.title.slice(0, 100), description: desc.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
             tags: ['تفسير السعدي', 'تفسير القرآن', 'السعدي', 'تيسير الكريم الرحمن', 'درجات', 'الجزء ' + JUZ_AR[juz - 1]] },
@@ -211,12 +269,7 @@ async function run() {
         await uploadCaption(s.id, base + '.ar.srt'); s.caption = true; save(); console.log('  ✓ الترجمة');
       }
       if (!args['no-playlists'] && !capOnly && !s.playlist) {
-        if (!state.playlists[juz]) {
-          const pl = await api('POST', 'playlists?part=snippet,status', { snippet: { title: 'تفسير السعدي — الجزء ' + JUZ_AR[juz - 1],
-            description: 'شرح تفسير السعدي (تيسير الكريم الرحمن) للجزء ' + JUZ_AR[juz - 1] + '، صفحةً صفحة، مع عرض الآيات ونص التفسير.\nhttps://app.darajaat.de/',
-            defaultLanguage: 'ar' }, status: { privacyStatus: 'public' } });
-          state.playlists[juz] = pl.id; save(); console.log('  ✓ قائمة تشغيل الجزء ' + JUZ_AR[juz - 1]);
-        }
+        await ensurePlaylist(state, save, juz);
         await api('POST', 'playlistItems?part=snippet', { snippet: { playlistId: state.playlists[juz], resourceId: { kind: 'youtube#video', videoId: s.id } } });
         s.playlist = true; save(); console.log('  ✓ أُضيف إلى القائمة');
       }
@@ -239,7 +292,7 @@ async function shorts() {
   // --slots 04:00,09:00,...  مواعيد نشر ثابتة كل يوم بتوقيت UTC (بدل --every)
   const slots = (args.slots || '').split(',').filter(Boolean).map(x => x.split(':').map(Number)).sort((a, b) => a[0] * 60 + a[1] - b[0] * 60 - b[1]);
   // روابط دروس الصفحات الكاملة المرفوعة (المجلد الأب)
-  const LONG = path.join(DIR, '..', 'uploaded.json'), long = fs.existsSync(LONG) ? JSON.parse(fs.readFileSync(LONG, 'utf8')).videos : {};
+  const LONG = path.join(DIR, '..', 'uploaded.json'), longSt = fs.existsSync(LONG) ? JSON.parse(fs.readFileSync(LONG, 'utf8')) : {}, long = longSt.videos || {}, longPl = longSt.playlists || {};
   const order = f => { const m = f.match(/p(\d+)([a-z]?)-(\d+)/); return (+m[1] * 10 + (m[2] ? m[2].charCodeAt(0) - 96 : 0)) * 100 + +m[3]; };
   const todo = fs.readdirSync(DIR).filter(f => /^short-p\d+[a-z]?-\d+\.mp4$/.test(f) && !state.videos[f]?.id).sort((a, b) => order(a) - order(b));
   console.log(`مقاطع قصيرة غير مرفوعة: ${todo.length}`);
@@ -260,11 +313,12 @@ async function shorts() {
     console.log(`\n${f}  ${info.title}  ← ينشر ${at.toISOString()}`);
     if (args.dry) { done++; continue; }
     try {
+      const jz = juzOf(info.page), nd = betterDesc(desc, { channel: await chanId(), playlist: longPl[jz], juz: jz });
       const v = await uploadVideo(path.join(DIR, f), {
-        snippet: { title: info.title.slice(0, 100), description: desc.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
+        snippet: { title: info.title.slice(0, 100), description: nd.slice(0, 5000), categoryId: '27', defaultLanguage: 'ar', defaultAudioLanguage: 'ar',
           tags: ['تفسير السعدي', 'تفسير القرآن', 'قرآن', 'shorts', 'تدبر'] },
         status: { privacyStatus: 'private', publishAt: at.toISOString(), selfDeclaredMadeForKids: false, embeddable: true, license: 'youtube' } }, false);
-      state.videos[f] = { id: v.id, at: at.toISOString() }; state.lastAt = at.toISOString(); save();
+      state.videos[f] = { id: v.id, at: at.toISOString(), desc: 1 }; state.lastAt = at.toISOString(); save();
       console.log('  ✓ رُفع: https://youtu.be/' + v.id); done++;
     } catch (e) {
       if (e.quota) { console.log('\n■ انتهت حصة اليوم من Google.'); break; }
@@ -328,6 +382,7 @@ async function thumbs() {
 
 if (cmd === 'one') await one();
 else if (cmd === 'thumbs') await thumbs();
+else if (cmd === 'desc') await descAll();
 else if (cmd === 'auth') await auth();
 else if (cmd === 'run') await run();
 else if (cmd === 'shorts') await shorts();
